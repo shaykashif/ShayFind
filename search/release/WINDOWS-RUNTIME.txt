@@ -1,0 +1,11 @@
+Microsoft runtime components
+
+ShayFind for Windows includes Microsoft runtime code. Microsoft Corporation retains its rights in that code. These conditions apply only to those Microsoft components.
+
+By choosing “I agree”, you agree to keep the copyright, trademark and patent notices on those components intact. You will not use Microsoft trademarks in a program name or imply that Microsoft produced or endorsed your program.
+
+You will not distribute the Microsoft components for use outside Microsoft operating systems, runtime technologies or application platforms, or use them in malicious, deceptive or unlawful programs.
+
+If you distribute a permitted copy, keep the Microsoft components unmodified with the application. Require your distributors and external end users to accept terms that protect those components at least as much as Microsoft's applicable terms require. This acknowledgment does not grant any additional redistribution rights.
+
+See python/LICENSE.txt under “Additional Conditions for this Windows binary build” and THIRD-PARTY-NOTICES.txt in the extracted folder. Your choice is stored only on this device.

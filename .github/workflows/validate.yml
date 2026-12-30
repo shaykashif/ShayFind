@@ -1,0 +1,48 @@
+name: Validate desktop archives
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            search
+            runs/ShayFind-Core-Windows-x64.zip*
+          sparse-checkout-cone-mode: false
+      - name: Verify runtime, licenses, new profile, desktop and service
+        shell: pwsh
+        run: |
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version
+          python -I -B -u search/check_package.py runs/ShayFind-Core-Windows-x64.zip --first-run
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            runs/ShayFind-Core-macOS-Linux.tar.gz*
+          sparse-checkout-cone-mode: false
+      - name: Verify fresh Apple Silicon setup and desktop
+        shell: bash
+        run: |
+          set -euo pipefail
+          sw_vers
+          test "$(uname -m)" = arm64
+          cd runs
+          shasum -a 256 -c ShayFind-Core-macOS-Linux.tar.gz.sha256
+          tar -xzf ShayFind-Core-macOS-Linux.tar.gz
+          cd ShayFind
+          export HOME="$RUNNER_TEMP/New user" PATH=/usr/bin:/bin:/usr/sbin:/sbin
+          mkdir "$HOME"
+          ./ShayFind.command --check
+          ./ShayFind.command --check
