@@ -135,6 +135,7 @@ def check(root):
 
 if __name__ == "__main__":
     require(sys.platform in {"linux", "darwin"}, "Use Linux or macOS for this test")
-    directory = "/private/tmp" if sys.platform == "darwin" else "/tmp"
+    # macOS marks /private hidden. Exercise the same home-folder policy as a user.
+    directory = Path.home() if sys.platform == "darwin" else "/tmp"
     with tempfile.TemporaryDirectory(prefix="ShayFind-check-", dir=directory) as temp:
         check(Path(temp))

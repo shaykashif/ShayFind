@@ -520,7 +520,7 @@ class App:
 
 def smoke():
     # Use real Tk widgets, pipes and an isolated profile without displaying a window.
-    with tempfile.TemporaryDirectory(dir="/private/tmp" if sys.platform == "darwin" else "/tmp") as tmp:
+    with tempfile.TemporaryDirectory(dir=Path.home() if sys.platform == "darwin" else "/tmp") as tmp:
         home = Path(tmp) / "profile"
         os.environ["SHAYFIND_TEST_HOME"] = str(home)
         packs.PROFILE = home

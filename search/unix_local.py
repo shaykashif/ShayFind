@@ -92,7 +92,7 @@ def checked(path, allowed, invalid):
         return None
     try:
         mac = sys.platform == "darwin"
-        if mac and not (path.is_relative_to(Path.home()) or path.is_relative_to("/private/tmp")):
+        if mac and not path.is_relative_to(Path.home()):
             return None
         mounts = {} if mac else _local_mounts()
         current = Path("/")
