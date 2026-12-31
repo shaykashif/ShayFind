@@ -25,6 +25,8 @@ pub fn send(value: Value) {
 struct Changes {
     full: bool,
     paths: Vec<PathBuf>,
+    #[cfg(windows)]
+    created: Vec<PathBuf>,
 }
 
 impl Changes {
@@ -33,6 +35,8 @@ impl Changes {
     }
     fn all(&mut self) {
         self.paths.clear();
+        #[cfg(windows)]
+        self.created.clear();
         self.full = true;
     }
     fn record(&mut self, event: notify::Result<notify::Event>) {
@@ -55,6 +59,10 @@ impl Changes {
             _ => return self.all(),
         }
         for path in event.paths {
+            #[cfg(windows)]
+            if matches!(event.kind, EventKind::Create(_)) && !self.created.contains(&path) {
+                self.created.push(path.clone());
+            }
             if !self.paths.contains(&path) {
                 if self.paths.len() >= 64 || path.to_str().is_none() {
                     return self.all();
@@ -62,6 +70,33 @@ impl Changes {
                 self.paths.push(path);
             }
         }
+    }
+    // Windows can send a separate FILE_ACTION_MODIFIED for a parent directory
+    // well after the exact child event. Only fold it into a checked file
+    // update. A new directory must still be walked even if children arrived.
+    #[cfg(windows)]
+    fn fold_parents(&mut self, recent: &mut Vec<(PathBuf, Instant)>, now: Instant) {
+        if self.full {
+            recent.clear();
+            return;
+        }
+        recent.retain(|(_, at)| now.duration_since(*at) < Duration::from_secs(3));
+        for path in &self.paths {
+            if let Some(parent) = path.parent()
+                && walker::safe_file(path).as_ref() == Some(path)
+            {
+                recent.retain(|(dir, _)| dir != parent);
+                if recent.len() == 64 {
+                    recent.remove(0);
+                }
+                recent.push((parent.to_owned(), now));
+            }
+        }
+        self.paths.retain(|path| {
+            self.created.contains(path)
+                || !recent.iter().any(|(dir, _)| dir == path)
+                || walker::safe_root(path).as_ref() != Some(path)
+        });
     }
     fn packet(&self) -> Option<Vec<u8>> {
         if self.full || self.paths.is_empty() {
@@ -83,6 +118,8 @@ struct Service {
     next_scan: Instant,
     watcher: Option<RecommendedWatcher>,
     changes: Arc<Mutex<Changes>>,
+    #[cfg(windows)]
+    recent: Vec<(PathBuf, Instant)>,
     warning: &'static str,
     packs: Value,
 }
@@ -132,6 +169,8 @@ impl Service {
     }
     fn watch(&mut self) -> Result<()> {
         self.watcher = None;
+        #[cfg(windows)]
+        self.recent.clear();
         self.changes = Arc::default();
         self.warning = "";
         let roots = index::roots(&self.db)?;
@@ -157,7 +196,17 @@ impl Service {
     }
 
     fn start(&mut self) -> Result<()> {
-        let packet = std::mem::take(&mut *self.changes.lock().unwrap()).packet();
+        let changes = std::mem::take(&mut *self.changes.lock().unwrap());
+        #[cfg(windows)]
+        let changes = {
+            let mut batch = changes;
+            batch.fold_parents(&mut self.recent, Instant::now());
+            if !batch.dirty() {
+                return Ok(());
+            }
+            batch
+        };
+        let packet = changes.packet();
         self.worker = Some(
             crate::background(std::env::current_exe()?)
                 .arg(if packet.is_some() {
@@ -359,6 +408,8 @@ pub fn serve(home: PathBuf, app: PathBuf) -> Result<()> {
         watcher: None,
         next_scan: Instant::now() + PERIOD,
         changes: Arc::default(),
+        #[cfg(windows)]
+        recent: Vec::new(),
         warning: "",
         packs,
     };
@@ -423,6 +474,45 @@ pub fn serve(home: PathBuf, app: PathBuf) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(windows)]
+    #[test]
+    fn parent_timestamps_are_folded_but_never_directory_creates() -> Result<()> {
+        use notify::event::{CreateKind, ModifyKind};
+        let temp = tempfile::Builder::new()
+            .prefix("ShayFind watcher ")
+            .tempdir_in(std::env::var_os("USERPROFILE").unwrap())?;
+        let folder = walker::safe_root(temp.path()).context("test folder")?;
+        let file = folder.join("draft.txt");
+        std::fs::write(&file, b"notes")?;
+        let modify = |p: &Path| {
+            Ok(notify::Event::new(EventKind::Modify(ModifyKind::Any)).add_path(p.to_owned()))
+        };
+        let mut recent = Vec::new();
+        let now = Instant::now();
+        let mut batch = Changes::default();
+        batch.record(modify(&folder));
+        batch.record(modify(&file));
+        batch.fold_parents(&mut recent, now);
+        assert_eq!(batch.paths, [file]);
+
+        let mut delayed = Changes::default();
+        delayed.record(modify(&folder));
+        delayed.fold_parents(&mut recent, now + Duration::from_millis(400));
+        assert!(!delayed.dirty());
+        delayed.record(modify(&folder));
+        delayed.record(Ok(
+            notify::Event::new(EventKind::Create(CreateKind::Any)).add_path(folder.clone())
+        ));
+        delayed.fold_parents(&mut recent, now + Duration::from_secs(1));
+        assert_eq!(delayed.paths, [folder.clone()]);
+
+        let mut later = Changes::default();
+        later.record(modify(&folder));
+        later.fold_parents(&mut recent, now + Duration::from_secs(4));
+        assert_eq!(later.paths, [folder]);
+        assert!(recent.is_empty());
+        Ok(())
+    }
     #[test]
     fn watcher_coalesces_names_and_escalates_uncertain_events() {
         let mut updates = Changes::default();

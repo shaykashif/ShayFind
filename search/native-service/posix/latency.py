@@ -1,6 +1,6 @@
 """Profile live additions to an isolated native library without any manual rescan.
 
-    python -B latency.py APP_DIR REPORT_JSON [--count N] [--work PARENT]
+    python -B latency.py APP_DIR REPORT_JSON [--count N] [--work PARENT] [--dense]
 
 Use Python 3.12 and psutil for the external driver. The first write, query and
 50 ms status polls mirror scale.py. Set SHAYFIND_METRICS=1 to include the
@@ -95,23 +95,30 @@ def addition(call, parent, note, phrase, count, number):
     return stats
 
 
-def benchmark(app, root, count):
+def benchmark(app, root, count, *, dense=False):
     if count < 101:
         raise ValueError("Use at least 101 files for distinct probes")
     folder = root / "Surveys"
     home = root / "native"
+    folders = 1 if dense else 100
+
+    def path_for(i):
+        if dense:
+            return folder / "Archive 00" / f"Survey {i:06}.dat"
+        return record(folder, i)
+
     folder.mkdir()
     home.mkdir(mode=0o700)
     for i in range(count):
-        path = record(folder, i)
-        if i < 100:
+        path = path_for(i)
+        if i < folders:
             path.parent.mkdir()
         path.touch(exist_ok=False)
 
     exe = app / ("ShayFindService.exe" if os.name == "nt" else "ShayFindService")
     report = {"platform": platform.system(), "arch": platform.machine(),
               "service_sha256": hashlib.sha256(exe.read_bytes()).hexdigest(),
-              "name_only_files": count, "folders": 100, "poll_ms": 50, "notes": []}
+              "name_only_files": count, "folders": folders, "poll_ms": 50, "notes": []}
     with service(app, True, home, secrets.token_bytes(32), report) as (call, initial):
         if initial["files"] or initial["folders"]:
             raise AssertionError("Expected an empty initial profile")
@@ -127,7 +134,7 @@ def benchmark(app, root, count):
         probes.append(count - 1)
         times = []
         for i in probes:
-            item = record(folder, i)
+            item = path_for(i)
             start = perf_counter()
             rows = call("names", query=item.name)["results"]
             times.append(elapsed(start))
@@ -142,7 +149,7 @@ def benchmark(app, root, count):
             (49, "Schedule.txt", "wooden boats crossing the river"),
             (99, "Itinerary.txt", "snowy peaks above the orchard"),
         ), start=1):
-            note = record(folder, i).with_name(name)
+            note = path_for(i).with_name(name)
             stats = addition(call, parent, note, phrase, count, number)
             report["notes"].append(stats)
             print("Live note", stats, flush=True)
@@ -159,9 +166,11 @@ def main():
     parser.add_argument("--count", type=int,
                         default=100_000 if os.environ.get("GITHUB_ACTIONS") == "true" else 400)
     parser.add_argument("--work", type=Path, default=Path.home())
+    parser.add_argument("--dense", action="store_true",
+                        help="Put all files and live notes in one watched child directory")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="Filename test ", dir=args.work.resolve()) as work:
-        data = benchmark(args.app.resolve(strict=True), Path(work), args.count)
+        data = benchmark(args.app.resolve(strict=True), Path(work), args.count, dense=args.dense)
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(data, indent=2) + "\n", encoding="utf8", newline="\n")
 

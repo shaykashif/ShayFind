@@ -261,20 +261,17 @@ fn reuse(
     Ok(())
 }
 
-fn process(encoder: &mut Encoder, work: &mut [&mut Job]) {
-    for job in work {
-        job.output = Some(encoder.embed(job.input).and_then(|v| {
-            ensure!(v.len() == job.input.len(), "missing embeddings");
-            Ok(v)
-        }));
-    }
+fn process(encoder: &mut Encoder, job: &mut Job) {
+    job.output = Some(encoder.embed(job.input).and_then(|v| {
+        ensure!(v.len() == job.input.len(), "missing embeddings");
+        Ok(v)
+    }));
 }
 
 impl Indexer<'_> {
     fn encode(&mut self, work: &mut [Job]) -> Result<()> {
         let mut pending: Vec<_> = work.iter_mut().filter(|job| job.output.is_none()).collect();
-        let work = pending.as_mut_slice();
-        if work.is_empty() {
+        if pending.is_empty() {
             return Ok(());
         }
         let model = self.model.as_deref().context("missing model")?;
@@ -290,34 +287,45 @@ impl Indexer<'_> {
             self.encoder = Some(Encoder::for_index(model, &runtime, threads)?);
         }
         let primary = self.encoder.as_mut().unwrap();
-        if self.parallel && work.len() > 1 {
+        if self.parallel && pending.len() > 1 {
             if self.helper.is_none() {
                 self.helper = Encoder::for_index(model, &runtime, threads).ok();
                 self.parallel = self.helper.is_some();
             }
             if let Some(helper) = &mut self.helper {
-                let (left, right) = work.split_at_mut(work.len().div_ceil(2));
+                // Pull intact batches, longest first, so a fast worker can
+                // take another while the other is busy. Only references move.
+                // Outputs remain in their original file and passage order.
+                pending.sort_by_key(|job| job.input.len());
+                let queue = std::sync::Mutex::new(pending);
+                let drain = |encoder: &mut Encoder| loop {
+                    let next = queue.lock().unwrap().pop();
+                    let Some(job) = next else { break };
+                    process(encoder, job);
+                };
                 let complete = std::thread::scope(|scope| {
-                    let spawned =
-                        std::thread::Builder::new().spawn_scoped(scope, || process(helper, right));
-                    process(primary, left);
+                    let spawned = std::thread::Builder::new().spawn_scoped(scope, || drain(helper));
+                    drain(primary);
                     spawned.is_ok_and(|handle| handle.join().is_ok())
                 });
-                if !complete || right.iter().any(|j| !matches!(j.output, Some(Ok(_)))) {
+                drop(queue);
+                if !complete || work.iter().any(|j| !matches!(j.output, Some(Ok(_)))) {
                     // A failed second scratch allocation must not discard
                     // otherwise indexable files. Retry just the missing work.
                     self.parallel = false;
                     self.helper = None;
-                    for job in right {
+                    for job in work {
                         if !matches!(job.output, Some(Ok(_))) {
-                            process(primary, std::slice::from_mut(job));
+                            process(primary, job);
                         }
                     }
                 }
                 return Ok(());
             }
         }
-        process(primary, work);
+        for job in pending {
+            process(primary, job);
+        }
         Ok(())
     }
 
@@ -707,7 +715,14 @@ pub fn run(home: &Path, app: &Path, changes: &[PathBuf]) -> Result<u8> {
             );
         }
         for (id, root) in updates.folders {
-            scan(&mut db, id, &root, true)?;
+            // A folder may disappear or become inaccessible while walking.
+            // Leave its missing rows intact and still apply unrelated changes.
+            if let Err(err) = scan(&mut db, id, &root, true) {
+                if std::env::var_os("SHAYFIND_NATIVE_DEBUG").is_some() {
+                    eprintln!("subtree {id}: {err:#}");
+                }
+                outcome |= PARTIAL;
+            }
         }
         for (id, record) in updates.files {
             register(&mut db, id, &mut vec![record])?;
@@ -764,12 +779,15 @@ pub fn run(home: &Path, app: &Path, changes: &[PathBuf]) -> Result<u8> {
             break;
         }
         let mut queue = Vec::with_capacity(16);
+        let mut queued_bytes = 0;
         for (row, kind, ready) in batch {
             // Limit read-ahead to 256 KiB of ordinary text. Never queue
             // multiple large documents, decoded photos or recordings.
-            let small = row.size <= 16384 && names::plain(&row.path) && ready != 3;
-            if !small || queue.len() == 16 {
+            const READ_AHEAD: i64 = 256 * 1024;
+            let small = row.size <= READ_AHEAD && names::plain(&row.path) && ready != 3;
+            if !small || queue.len() == 16 || queued_bytes + row.size > READ_AHEAD {
                 indexer.flush(&mut db, &mut queue, &mut outcome)?;
+                queued_bytes = 0;
             }
             (size, id) = (row.size, row.id);
             let mut preserve = false;
@@ -777,7 +795,12 @@ pub fn run(home: &Path, app: &Path, changes: &[PathBuf]) -> Result<u8> {
                 db.execute("UPDATE files SET ready=1 WHERE id=?", [id])?;
             } else {
                 match indexer.prepare(&mut db, &row, &kind, ready, &mut preserve) {
-                    Ok(Some(file)) => queue.push(file),
+                    Ok(Some(file)) => {
+                        if small {
+                            queued_bytes += row.size;
+                        }
+                        queue.push(file);
+                    }
                     Ok(None) => (),
                     Err(err) => {
                         failed(&mut db, &row, preserve, err)?;
