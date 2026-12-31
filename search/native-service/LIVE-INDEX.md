@@ -67,6 +67,16 @@ Text indexing keeps the reusable CPU memory arena and stops caching a separate a
 
 In this Windows run, the 118-document import was 17.26 s slower and peak memory fell by 132 MB. The edits and append timings include restarting the service and waiting for indexing to finish. Timing varies on hosted hardware. Each text workload is a single paired run per platform. Small differences can reflect machine load, disk caches and polling.
 
+### Repeated Windows text imports
+
+The [repeat tests](https://github.com/shaykashif/ShayFind/actions/runs/53041498116) used two more Windows machines. [One](reports/rc3/pairs-rc1.json) ran RC1, RC3, RC3, RC1. [The other](reports/rc3/pairs-rc3.json) ran the reverse. Each trial used a fresh profile. The table gives the median of five runs per package, including the original comparison above. These are descriptive medians across shared runners.
+
+| Windows workload | RC1 | RC3 | Change |
+| --- | ---: | ---: | ---: |
+| 11,280 passages | 95.46 s | 100.57 s | 5.4% higher |
+| Peak RSS for that workload | 377.8 MB | 245.5 MB | 35.0% lower |
+| 512 individual notes | 3.80 s | 5.10 s | 34.1% higher |
+
 ## Search accuracy
 
 The same 120 frozen development queries were used for the published beta, RC1 and RC3. Counts are correct first hits / correct hits in the first five. No holdout data was accessed or used for tuning.
