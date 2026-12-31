@@ -8,6 +8,8 @@ See search/requirements-macos-arm64.txt for wheel URLs and hashes.
 Wheel licenses, notices and metadata are included under
 runtime/lib/python3.12/site-packages/*.dist-info/. Additional notices
 for native dependencies are under licenses/.
+licenses/python/ contains the upstream license set from the matching
+python-build-standalone full archive, including some omitted components.
 
 SQLCipher Community Edition by Zetetic LLC, with OpenSSL.
 https://www.zetetic.net/sqlcipher/license/

@@ -86,6 +86,7 @@ def build(output, work):
     body = body.replace("This source distribution does not include Python or third-party runtime packages.",
                         "The application includes a subset of CPython 3.12.16 and pinned macOS binary wheels.")
     notices.write_text(body + (HERE / "runtime.txt").read_text())
+    shutil.copytree(HERE / "licenses", res / "licenses/python")
     for name in ("tokenizers-dependencies.txt", "pybind11.txt", "utf8-range.txt", "MPL-2.0.txt"):
         shutil.copyfile(HERE.parent / "texts" / name, res / "licenses" / name)
     iconset = work / "ShayFind.iconset"
