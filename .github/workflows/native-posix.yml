@@ -1,0 +1,132 @@
+name: Native desktop
+on:
+  push:
+    branches: [phase4/native-posix]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, target: linux-x86_64}
+          - {os: macos-15, target: macos-arm64}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/native-target
+      CMAKE_TOOLCHAIN_FILE: ${{ github.workspace }}/search/native-service/aom.cmake
+      MACOSX_DEPLOYMENT_TARGET: "14.0"
+    defaults:
+      run:
+        working-directory: search/native-service
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.cargo/registry
+            native-target
+          key: native-v1-${{ matrix.target }}-${{ hashFiles('search/native-service/**/Cargo.lock') }}
+      - name: Build native binaries and package assets
+        run: |
+          set -euo pipefail
+          rustc -Vv
+          bash posix/package.sh "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: native-${{ matrix.target }}
+          if-no-files-found: error
+          compression-level: 0
+          path: ${{ runner.temp }}/out/ShayFind-native-*
+      - name: Test storage, format readers, installer and search
+        run: |
+          set -euo pipefail
+          unset OPENSSL_DIR OPENSSL_LIB_DIR OPENSSL_INCLUDE_DIR
+          cargo test --release --locked
+          for pkg in store documents recordings installer; do
+            cargo test --release --locked --manifest-path "$pkg/Cargo.toml"
+          done
+          cargo test --release --locked --manifest-path installer/Cargo.toml live_native_archives -- --ignored --nocapture
+      - name: Check PDF text, OCR and optional media on generated files
+        run: |
+          set -euo pipefail
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            brew install tesseract espeak-ng
+            app="$RUNNER_TEMP/out/stage/ShayFind.app/Contents/MacOS"
+          else
+            sudo apt-get update -qq
+            sudo apt-get install -y tesseract-ocr espeak-ng
+            app="$RUNNER_TEMP/out/stage/ShayFind"
+          fi
+          SHAY_DOCUMENTS_APP="$app" cargo test --release --locked --manifest-path documents/Cargo.toml --test documents packaged_pdf -- --ignored --nocapture
+          python3 posix/models.py "$app" "$HOME/Model test"
+          export SHAYFIND_RECORDING_APP="$app" SHAYFIND_TEST_VOICE="$(command -v espeak-ng)"
+          export SHAYFIND_RECORDING_PACK="$HOME/Model test/packs/${{ matrix.target }}-native-v1/recordings"
+          cargo test --release --locked --manifest-path recordings/Cargo.toml --test recordings packaged_media -- --ignored --nocapture
+
+  clean:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, target: linux-x86_64}
+          - {os: macos-15, target: macos-arm64}
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: native-${{ matrix.target }}
+          path: package
+      - name: Launch downloaded desktop before checkout with no Python on PATH
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd package
+          shasum -a 256 -c *.sha256
+          mkdir "$HOME/New user"
+          export SHAYFIND_TEST_HOME="$HOME/New user/Desktop profile"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            ditto -x -k *.zip "$HOME/New user"
+            codesign --verify --deep --strict "$HOME/New user/ShayFind.app"
+            app="$HOME/New user/ShayFind.app/Contents/MacOS"
+            env PATH=/nonexistent "$app/ShayFind" --self-test | grep 'ShayFind desktop ready'
+          else
+            tar -xzf *.tar.gz -C "$HOME/New user"
+            app="$HOME/New user/ShayFind"
+            xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 PATH=/nonexistent "$app/ShayFind" --self-test | grep 'ShayFind desktop ready'
+          fi
+          echo "APP=$app" >> "$GITHUB_ENV"
+          if find "$HOME/New user" -type f | grep -Ei '\.(py[co]?|whl|pyd)$|libpython'; then exit 1; fi
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          path: source
+          persist-credentials: false
+      - name: Verify offline search, passphrase, edits and privacy
+        run: python3 -I -B source/search/native-service/posix/smoke.py "$APP"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12.5"
+      - name: Benchmark against v0.1.0 on the development set
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check --no-deps --require-hashes -r "source/search/requirements-${{ matrix.target }}.txt"
+          python -m pip install --disable-pip-version-check psutil==7.1.3
+          python source/search/native-service/posix/compare.py "$APP" package report.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: report-${{ matrix.target }}
+          path: report.json
+          if-no-files-found: warn

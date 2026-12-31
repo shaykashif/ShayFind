@@ -1,0 +1,48 @@
+[package]
+name = "shayfind-service"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "ShayFindService"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+avif-decode = { version = "=1.0.2", default-features = false }
+image = { version = "0.25", default-features = false, features = ["bmp","gif","jpeg","png","tiff","webp"] }
+kamadak-exif = "0.6"
+libloading = "0.9"
+wait-timeout = "0.2"
+base64 = "0.22"
+usearch = { version = "=2.26.6", default-features = false }
+serde_json = "1"
+regex = "1"
+regex-lite = "0.1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+unicode-casefold = "0.2"
+unicode-normalization = "0.1"
+notify = "8"
+sha2 = "0.11"
+shay-embedding = {path = "embedding"}
+shay-store = {path = "store"}
+shay-documents = {path = "documents"}
+shay-installer = {path = "installer"}
+shay-recordings = {path = "recordings"}
+[target.'cfg(unix)'.dependencies]
+zeroize = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_System_Com", "Win32_System_SystemInformation",
+    "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"
+] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+strip = true
+opt-level = 3

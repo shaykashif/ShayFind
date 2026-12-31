@@ -1,0 +1,61 @@
+query	module
+where can I save a dictionary of Python objects on disk and look up one key next time	shelve
+why does syncing my persistent mapping write back every entry I read even if I never changed it	shelve
+split a command line into arguments without breaking up a quoted folder name	shlex
+where does the shell lexer decide whether two ampersands count as a single chunk of punctuation	shlex
+looking for the Python wrapper that lets me change what happens when a process gets interrupted	signal
+which code turns the previous handler returned by the OS into an enum but leaves a callback alone	signal
+base classes for running the same request handler over TCP or UDP	socketserver
+the loop that checks for shutdown every half second even when I set a different request timeout	socketserver
+where does the built in database driver register conversions between SQL columns and Python dates	sqlite3/dbapi2
+my timestamp column has nine fractional digits but the converter only keeps six for microseconds	sqlite3/dbapi2
+run another program and get its exit code along with both output streams	subprocess
+why does Python give a child process a quarter of a second to exit after I hit ctrl c	subprocess
+how does the interpreter work out where to install packages scripts and C headers	sysconfig
+where the virtual environment install scheme gets mapped to the Windows or POSIX layout	sysconfig
+code for packing a directory into a single gzip compressed Unix archive	tarfile
+find the reader that decodes a GNU sparse file map from comma separated offsets and sizes in a pax header	tarfile
+need a scratch directory that cleans itself up when I leave the with block	tempfile
+where do the eight random characters in those scratch file names come from	tempfile
+make several workers wait at a barrier until everyone is ready for the next step	threading
+why does one worker timing out at a barrier cause all the others waiting there to get an exception	threading
+benchmark a tiny expression many times without including my setup code	timeit
+which benchmark picks the loop count by trying 1 then 2 then 5 until it takes at least 200 milliseconds	timeit
+need the list of numeric codes the Python lexer uses for names operators and indentation	token
+where is the table mapping the walrus operator and floor division assignment to their own integer codes	token
+read Python source as a stream of symbols with line and column positions including comments	tokenize
+how does the source reader handle a UTF 8 byte order mark that disagrees with the coding comment	tokenize
+turn an exception and its chain of causes into formatted text for my log	traceback
+where does the stack printer collapse recursive calls into a repeat count after three identical frames	traceback
+find the standard aliases for built in objects like a generator a bound method and a code object	types
+when creating a class dynamically where are nonclass bases replaced using the mro entries hook	types
+looking for the Python definitions behind generic annotations and optional return values	typing
+which helper flattens nested unions and drops duplicate alternatives in a type annotation	typing
+where are the assertion methods for checking that a call raises the expected exception	unittest/case
+why do the cleanup callbacks on my test run in reverse order even if setup failed	unittest/case
+split a link into host path and query parameters then put it back together	urllib/parse
+where does the query string parser count separators before it checks the maximum number of fields	urllib/parse
+where is the high level helper for opening a URL and saving the response to a local file	urllib/request
+why do the content length and content type headers disappear when the opener follows a redirect	urllib/request
+read uncompressed audio frames and check the sample rate and channel count	wave
+where does the RIFF reader check that an extensible audio format header actually contains PCM	wave
+open a link in a new tab using the default desktop app for websites	webbrowser
+how are my preferred browser commands split using the platform path separator before launch	webbrowser
+parse an XML document into nested elements and walk all the children of the root	xml/etree/ElementTree
+where does the XML parser keep the text between a child closing tag and the next sibling	xml/etree/ElementTree
+look inside a Windows compressed folder and read just one member without extracting the whole thing	zipfile/__init__
+why does turning off strict archive timestamps clamp file dates to the range 1980 through 2107	zipfile/__init__
+where does Python load modules straight from a compressed archive on the import path	zipimport
+which archive loader checks for a package initializer before a loose module and looks for bytecode first	zipimport
+run a bunch of coroutines together and get the results in the order I supplied them	asyncio/tasks
+how does cancelling the combined future get passed on to unfinished children even when exceptions are returned as values	asyncio/tasks
+what gives me a dictionary that counts how many times each item occurs in a list	collections/__init__
+where does the tuple class factory replace duplicate or invalid field names with an underscore and their position	collections/__init__
+submit jobs to a pool of worker threads and get a future back for each one	concurrent/futures/thread
+why does the default worker limit add four to the CPU count but stop at 32	concurrent/futures/thread
+how do I add an attachment and a plain text alternative to a MIME mail object	email/message
+where does the mail body picker prefer related parts over HTML and HTML over plain text	email/message
+the low level code that sends a request over a persistent connection and reads the response in chunks	http/client
+where does the response reader skip an interim status of 100 and read the next status line	http/client
+serve the contents of a local folder as a simple website from the command line	http/server
+which request handler looks for a directory index page with two possible extensions before listing the files	http/server

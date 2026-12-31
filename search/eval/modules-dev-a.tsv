@@ -1,0 +1,61 @@
+query	module
+turn some binary data into text I can safely put in a URL	base64
+where does map01 let a zero stand for the letter O when decoding base 32	base64
+read a bzip compressed backup line by line without unpacking it first	bz2
+how does decompression use unused_data to pick up the next stream when several are joined	bz2
+convert a stream from one character encoding to another as I read it	codecs
+where does the incremental decoder save leftover bytes when a character spans two chunks	codecs
+read an ini file and get yes or no settings as booleans	configparser
+why do option names come back in lowercase after optionxform	configparser
+how do I register a custom way to serialize a class I can't edit	copyreg
+where does python walk the base classes to collect and cache inherited slot names	copyreg
+where do timedelta and the UTC timezone come from in python	datetime
+which import falls back to pure python date and time classes if the native extension is missing	datetime
+suggest the closest spelling when someone mistypes a command	difflib
+why does autojunk start ignoring common items once the second sequence reaches 200 elements	difflib
+show me the bytecode python actually runs for a function	dis
+how is the current instruction marked when show_caches is off and the offset lands in an inline cache	dis
+run the little interactive python examples in my docstrings and check the answers	doctest
+where are three dots matched against a variable part of the expected output	doctest
+tell me which files only exist in one of two folders and which ones changed	filecmp
+when can a shallow comparison skip reading bytes just because the file stats match	filecmp
+loop over all the files passed on the command line as if they're one long file	fileinput
+where does in place editing redirect stdout after moving the input to a backup	fileinput
+filter an existing list of names using shell wildcards without looking on disk	fnmatch
+why does translating a pattern with several stars use atomic regex groups	fnmatch
+how can my app show translated messages with the right singular or plural	gettext
+where is the plural formula from the translation catalog turned into a python function	gettext
+find all the matching files under a directory including subfolders	glob
+how does include_hidden affect double star searches through dot directories	glob
+work out what order to run jobs in when some depend on others	graphlib
+what makes a successor available to get_ready once its last prerequisite is marked done	graphlib
+read a compressed web response that uses a deflate stream with a header and checksum	gzip
+why does compress with mtime set to zero go straight to zlib with wbits 31	gzip
+get a callback for each start tag and its attributes as a web page comes in	html/parser
+where are script and style tags switched to CDATA mode so angle brackets count as text	html/parser
+look in my inbox on the mail server and fetch unread messages by uid	imaplib
+how are untagged mailbox responses grouped when the same response type arrives twice	imaplib
+find out what arguments a function takes and which ones have defaults	inspect
+where does unwrap notice a cycle in the __wrapped__ chain of decorators	inspect
+combine adjacent subnets into the smallest list of network ranges	ipaddress
+how does summarize_address_range use trailing zero bits to choose a network prefix	ipaddress
+turn a string of nested objects and arrays into python dicts and lists	json/decoder
+why does object_pairs_hook take precedence over object_hook when reading an object	json/decoder
+get one source line by filename and line number for an error display	linecache
+why does checkcache skip source loaded by a module loader when mtime is missing	linecache
+rotate the app log when it gets too big and only keep a few old copies	logging/handlers
+where does doRollover rename the numbered backups starting with the highest number	logging/handlers
+figure out the content type to send from a file extension	mimetypes
+how does guess_type expand a tgz suffix and separate the compression encoding	mimetypes
+spread a slow function across several worker processes and get the answers back in order	multiprocessing/pool
+why is the default map chunk size based on four times the worker count	multiprocessing/pool
+save a python object graph to bytes and keep shared references when it loads again	pickle
+where is the 64 KiB frame target set for writing a binary object stream	pickle
+get the OS version and machine architecture for a bug report	platform
+what order does python try the two os-release files for linux distribution info	platform
+read a Mac preferences file whether it's XML or binary	plistlib
+where does the reader check for the bplist00 header to pick the binary format	plistlib
+block the producer thread when the work list is full until a consumer takes something	queue
+how does task_done know when to wake up threads waiting in join	queue
+pick a few winners from a list without choosing the same entry twice	random
+where does choices use a binary search on cumulative weights	random

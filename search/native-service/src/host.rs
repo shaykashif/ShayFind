@@ -1,0 +1,358 @@
+use crate::{broker, index, names, walker};
+use anyhow::{Context, Result, bail, ensure};
+use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+use serde_json::{Value, json};
+use shay_store::rusqlite::Connection;
+use std::{
+    io::{self, BufRead, Write},
+    path::{Path, PathBuf},
+    process::{Child, Stdio},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+    thread,
+    time::{Duration, Instant},
+};
+
+pub fn send(value: Value) {
+    let mut out = io::stdout().lock();
+    if writeln!(out, "{value}").and_then(|_| out.flush()).is_err() {
+        std::process::exit(0)
+    }
+}
+
+struct Service {
+    home: PathBuf,
+    app: PathBuf,
+    db: Connection,
+    lane: broker::Lane,
+    worker: Option<Child>,
+    pending: Option<Instant>,
+    next_scan: Instant,
+    watcher: Option<RecommendedWatcher>,
+    dirty: Arc<AtomicBool>,
+    warning: &'static str,
+    packs: Value,
+}
+impl Drop for Service {
+    fn drop(&mut self) {
+        self.stop()
+    }
+}
+const PERIOD: Duration = Duration::from_secs(600);
+
+fn discover_packs(db: &Connection, home: &Path, app: &Path) -> Result<Value> {
+    let flags = crate::packs::flags(home, app);
+    let photos = flags["photos"] == true;
+    let recordings = flags["recordings"] == true;
+    if photos || recordings {
+        // Match catalog.refresh_packs: an unchanged media digest still needs
+        // a decoder upgrade when the user installs an optional model.
+        db.execute(
+            "UPDATE files SET ready=4 WHERE ready IN (1,3)
+                    AND (kind<>'video' OR ?)
+                    AND id IN (SELECT file FROM pending_packs WHERE
+                    (pack='photos' AND ?) OR (pack='recordings' AND ?))",
+            [recordings, photos, recordings],
+        )?;
+    }
+    if flags["languages"] == true {
+        db.execute("UPDATE files SET ready=3 WHERE ready=1 AND id IN (SELECT file FROM pending_packs WHERE pack='languages')", [])?;
+    }
+    Ok(flags)
+}
+
+fn overlaps(a: &Path, b: &Path) -> bool {
+    #[cfg(not(target_os = "linux"))]
+    let a = PathBuf::from(a.to_string_lossy().to_lowercase());
+    #[cfg(not(target_os = "linux"))]
+    let b = PathBuf::from(b.to_string_lossy().to_lowercase());
+    a.starts_with(&b) || b.starts_with(&a)
+}
+
+impl Service {
+    fn stop(&mut self) {
+        if let Some(mut child) = self.worker.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        self.pending = None;
+    }
+    fn watch(&mut self) -> Result<()> {
+        self.watcher = None;
+        self.warning = "";
+        let roots = index::roots(&self.db)?;
+        if roots.is_empty() {
+            return Ok(());
+        }
+        self.pending = Some(Instant::now());
+        let dirty = self.dirty.clone();
+        let mut watcher = RecommendedWatcher::new(
+            move |event: notify::Result<notify::Event>| {
+                if !matches!(
+                    event,
+                    Ok(notify::Event {
+                        kind: EventKind::Access(_),
+                        ..
+                    })
+                ) {
+                    dirty.store(true, Ordering::Release);
+                }
+            },
+            notify::Config::default().with_follow_symlinks(false),
+        )?;
+        for (_, root) in roots {
+            if walker::safe_root(&root).is_none()
+                || watcher.watch(&root, RecursiveMode::Recursive).is_err()
+            {
+                self.warning = "Live updates unavailable for a folder. Use Rescan.";
+            }
+        }
+        self.watcher = Some(watcher);
+        Ok(())
+    }
+
+    fn start(&mut self) -> Result<()> {
+        self.worker = Some(
+            crate::background(std::env::current_exe()?)
+                .arg("--index")
+                .env("SHAYFIND_TEST_HOME", &self.home)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .spawn()?,
+        );
+        #[cfg(unix)]
+        shay_store::send_key(
+            &self.home,
+            self.worker
+                .as_mut()
+                .unwrap()
+                .stdin
+                .as_mut()
+                .context("index pipe")?,
+        )?;
+        Ok(())
+    }
+
+    fn tick(&mut self) -> Result<()> {
+        let now = Instant::now();
+        if self.dirty.swap(false, Ordering::AcqRel) && self.pending.is_none() {
+            self.pending = Some(now + Duration::from_millis(250));
+        }
+        if now >= self.next_scan {
+            self.next_scan = now + PERIOD;
+            if !index::roots(&self.db)?.is_empty() {
+                self.pending = Some(now)
+            }
+        }
+        if let Some(proc) = &mut self.worker {
+            let Some(status) = proc.try_wait()? else {
+                return Ok(());
+            };
+            self.worker = None;
+            if !status.success() {
+                if std::env::var_os("SHAYFIND_NATIVE_DEBUG").is_some() {
+                    eprintln!("index worker exited with {status}");
+                }
+                self.warning = if status.code() == Some(i32::from(index::PARTIAL)) {
+                    "Some files or folders were unavailable. Check access and rescan."
+                } else {
+                    "Some files were not indexed. Check the models and folders, then rescan."
+                };
+            }
+        }
+        if self.worker.is_none() && self.pending.is_some_and(|due| now >= due) {
+            self.pending = None;
+            self.start()?;
+        }
+        Ok(())
+    }
+
+    fn status(&self) -> Result<Value> {
+        let folders: Vec<_> = index::roots(&self.db)?
+            .into_iter()
+            .map(|(_, p)| p)
+            .collect();
+        let (files, passages, revision): (i64, i64, i64) =
+            self.db
+                .query_row("SELECT files,passages,revision FROM state", [], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+                })?;
+        let busy =
+            self.worker.is_some() || self.pending.is_some() || self.dirty.load(Ordering::Acquire);
+        let model: String = self
+            .db
+            .query_row("SELECT model FROM state", [], |r| r.get(0))?;
+        let warning = if model == "multi" && self.packs["languages"] != true {
+            "Install Languages to resume multilingual search, or select English."
+        } else {
+            self.warning
+        };
+        let mut state = json!({"model":model,"files":files,"passages":passages,"revision":revision,
+            "folders":folders,"busy":busy,"warning":warning,
+            "activity": if busy {"Indexing…"} else {""}});
+        if let Some(flags) = self.packs.as_object() {
+            state.as_object_mut().unwrap().extend(flags.clone())
+        }
+        Ok(state)
+    }
+
+    fn act(&mut self, req: &Value) -> Result<Value> {
+        let op = req["op"].as_str().context("missing command")?;
+        match op {
+            "status" => {}
+            "names" => {
+                let start = Instant::now();
+                let results = names::search(&self.db, req["query"].as_str().unwrap_or(""), 5)?;
+                return Ok(json!({"results":results,"ms":start.elapsed().as_secs_f64()*1000.}));
+            }
+            "add" | "remove" => {
+                let p = Path::new(req["path"].as_str().context("missing folder")?);
+                if op == "add" {
+                    let folder = walker::safe_root(p).context("unsafe folder")?;
+                    ensure!(!overlaps(&folder, &self.home), "overlapping profile");
+                    for (_, other) in index::roots(&self.db)? {
+                        ensure!(!overlaps(&folder, &other), "overlapping folder");
+                    }
+                    self.db.execute(
+                        "INSERT INTO folders(path) VALUES(?)",
+                        [folder.to_str().context("invalid path")?],
+                    )?;
+                } else {
+                    self.stop();
+                    self.lane.send(json!({"op":"idle"}))?;
+                    self.db.execute(
+                        "DELETE FROM folders WHERE path=?",
+                        [p.to_str().context("invalid path")?],
+                    )?;
+                }
+                self.db
+                    .execute("UPDATE state SET revision=revision+1", [])?;
+                self.watch()?;
+            }
+            "rescan" => self.watch()?,
+            "clear_learning" => {
+                let tx = self.db.transaction()?;
+                tx.execute_batch("DELETE FROM feedback; UPDATE state SET revision=revision+1;")?;
+                tx.commit()?;
+            }
+            "language" => {
+                let model = req["query"].as_str().context("expected model")?;
+                ensure!(
+                    model == "mini"
+                        || (model == "multi"
+                            && crate::packs::location(&self.home, &self.app, "languages")
+                                .is_some()),
+                    "missing model"
+                );
+                let old: String = self
+                    .db
+                    .query_row("SELECT model FROM state", [], |r| r.get(0))?;
+                if old != model {
+                    self.stop();
+                    self.lane.send(json!({"op":"idle"}))?;
+                    let tx = self.db.transaction()?;
+                    tx.execute_batch(
+                        "DELETE FROM pending_packs WHERE pack='languages';
+                        DELETE FROM vectors WHERE space='text';
+                        UPDATE files SET ready=3 WHERE ready=1 AND EXISTS
+                         (SELECT 1 FROM parts WHERE file=files.id AND body<>'');",
+                    )?;
+                    tx.execute("UPDATE state SET model=?,revision=revision+1", [model])?;
+                    tx.commit()?;
+                    self.watch()?;
+                }
+            }
+            "reload_packs" => {
+                self.stop();
+                self.lane.send(json!({"op":"idle"}))?;
+                self.packs = discover_packs(&self.db, &self.home, &self.app)?;
+                self.watch()?;
+            }
+            "open" | "reveal" => {
+                crate::files::action(&mut self.db, req)?;
+                return Ok(json!({}));
+            }
+            _ => bail!("unsupported command"),
+        }
+        self.status()
+    }
+}
+
+pub fn serve(home: PathBuf, app: PathBuf) -> Result<()> {
+    let db = shay_store::connect(&home, true)?;
+    let lane = broker::reader(app.clone(), home.clone());
+    let packs = discover_packs(&db, &home, &app)?;
+    let mut service = Service {
+        db,
+        lane,
+        home,
+        app,
+        worker: None,
+        pending: None,
+        watcher: None,
+        next_scan: Instant::now() + PERIOD,
+        dirty: Arc::new(AtomicBool::new(false)),
+        warning: "",
+        packs,
+    };
+    service.watch()?;
+    let (tx, rx) = mpsc::sync_channel(128);
+    thread::spawn(move || {
+        for line in io::stdin().lock().lines().map_while(Result::ok) {
+            let Ok(req) = serde_json::from_str::<Value>(&line) else {
+                continue;
+            };
+            if tx.send(req).is_err() {
+                break;
+            }
+        }
+    });
+    loop {
+        if let Err(err) = service.tick() {
+            service.warning = "Could not start or finish indexing. Check the runtime and rescan.";
+            if std::env::var_os("SHAYFIND_NATIVE_DEBUG").is_some() {
+                eprintln!("{err:#}");
+            }
+        }
+        let delay = if service.worker.is_some() { 20 } else { 100 };
+        let req = match rx.recv_timeout(Duration::from_millis(delay)) {
+            Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(_) => return Ok(()),
+            Ok(request) => request,
+        };
+        let op = req["op"].as_str().unwrap_or_default();
+        if matches!(
+            op,
+            "idle" | "search" | "answer" | "quote" | "suggest" | "related" | "example"
+        ) {
+            service.lane.send(req)?;
+            continue;
+        }
+        let mut response = match service.act(&req) {
+            Ok(mut v) => {
+                v["ok"] = json!(true);
+                v
+            }
+            Err(err) => {
+                if std::env::var_os("SHAYFIND_NATIVE_DEBUG").is_some() {
+                    eprintln!("{err:#}");
+                }
+                let msg = match op {
+                    "language" => {
+                        "Install Languages in Models before switching to multilingual search."
+                    }
+                    "add" => {
+                        "Choose a separate, local folder outside protected locations and the app profile."
+                    }
+                    _ => "Could not complete this action. Check the local files and models.",
+                };
+                json!({"ok":false,"error":msg})
+            }
+        };
+        response["id"] = req["id"].clone();
+        send(response);
+    }
+}
