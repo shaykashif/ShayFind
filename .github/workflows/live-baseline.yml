@@ -1,4 +1,4 @@
-name: Measure Windows live indexing
+name: Windows indexing controls
 on:
   push:
     branches: [perf/live-index]
@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   observe:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: windows-2025
     timeout-minutes: 35
     steps:
@@ -41,4 +42,76 @@ jobs:
         with:
           name: latency-baseline
           path: latency.json
+          if-no-files-found: error
+
+  short-notes:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12.5"
+      - run: python -m pip install --disable-pip-version-check psutil==7.1.3
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53025551976
+          name: native-windows-x86_64
+          path: rc1
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53032733456
+          name: native-windows-x86_64
+          path: rc2
+      - name: Alternate both packaged services on the same 512 generated notes
+        shell: python
+        run: |
+          from pathlib import Path
+          from statistics import median
+          import hashlib, json, secrets, sys, tempfile, time, zipfile
+          sys.path.insert(0, 'search/native-service/posix')
+          from compare import service, idle, elapsed
+          from release_compare import notes
+          hashes = {
+              'rc1': 'a18f8472fb901af8c1255133f2a4067fb40e1ade541dbc2fc9ce06f61bfd6cca',
+              'rc2': '4a2aa71c380ef636c5950f7fb591126438430bfb49bcfa648452bc6b9649bdca',
+          }
+          results = []
+          with tempfile.TemporaryDirectory(dir=Path.home(), prefix="Short notes ") as work:
+              root = Path(work)
+              folder = root / 'Reports'
+              folder.mkdir()
+              files = notes(folder)
+              for name, digest in hashes.items():
+                  arc = Path(name) / 'ShayFind-native-windows-x86_64.zip'
+                  if hashlib.sha256(arc.read_bytes()).hexdigest() != digest:
+                      raise ValueError('Wrong package')
+                  with zipfile.ZipFile(arc) as z:
+                      z.extractall(root / name)
+              for i, name in enumerate(['rc1','rc2','rc2','rc1'] * 5):
+                  home = root / f'profile {i}'
+                  home.mkdir()
+                  trial = {'version': name}
+                  with service(root / name / 'ShayFind', True, home, secrets.token_bytes(32), trial) as (call, initial):
+                      assert initial['files'] == 0
+                      start = time.perf_counter()
+                      state = idle(call,call('add',path=str(folder)))
+                      trial['index_ms'] = elapsed(start)
+                      assert state['files'] == state['passages'] == len(files) == 512
+                      assert call('search',query='blue gate')['results']
+                  assert not trial['python_process_observed']
+                  print(i, trial, flush=True)
+                  results.append(trial)
+          medians = {n: median(t['index_ms'] for t in results if t['version'] == n) for n in hashes}
+          print(medians)
+          report = dict(archive_sha256=hashes, files=512, trials=results, median_index_ms=medians)
+          Path('short.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf8',newline='\n')
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: short-windows-x86_64
+          path: short.json
           if-no-files-found: error
