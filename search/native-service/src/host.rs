@@ -282,6 +282,7 @@ impl Service {
 }
 
 pub fn serve(home: PathBuf, app: PathBuf) -> Result<()> {
+    let _lease = shay_store::claim_profile(&home)?;
     let db = shay_store::connect(&home, true)?;
     let lane = broker::reader(app.clone(), home.clone());
     let packs = discover_packs(&db, &home, &app)?;

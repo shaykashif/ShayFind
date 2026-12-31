@@ -43,6 +43,29 @@ fn apply_key(db: &Connection, key: &[u8]) -> Result<()> {
     Ok(())
 }
 
+/// Keep an exclusive lease for the lifetime of the service. Two hosts
+/// switching models or clearing stale rows in one catalog would race.
+pub fn claim_profile(home: &Path) -> Result<std::fs::File> {
+    #[cfg(unix)]
+    let lease = unix::private_dir(home, true)?;
+    #[cfg(windows)]
+    let lease = {
+        use std::os::windows::fs::OpenOptionsExt;
+        std::fs::create_dir_all(home)?;
+        std::fs::File::options()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .custom_flags(0x0020_0000) // FILE_FLAG_OPEN_REPARSE_POINT
+            .open(home.join("service.lock"))?
+    };
+    lease.try_lock().map_err(|_| {
+        anyhow::anyhow!("Cannot lock this library. Close any other ShayFind session.")
+    })?;
+    Ok(lease)
+}
+
 /// Open one connection per thread. The caller owns the private profile directory
 /// and initializes it once before bringing up readers or index workers.
 pub fn connect(home: &Path, initialize: bool) -> Result<Connection> {

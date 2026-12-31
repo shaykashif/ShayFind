@@ -27,9 +27,9 @@ fn register(db: &mut Connection, fid: i64, batch: &mut Vec<Record>) -> Result<()
     let tx = db.transaction()?;
     {
         let mut seen = tx.prepare_cached("INSERT INTO scanned(path) VALUES (?)")?;
-        let mut insert=tx.prepare_cached("INSERT INTO files(folder,path,size,modified,name,folded,ext,kind,family)
-            VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(path) DO UPDATE SET size=excluded.size,
-            modified=excluded.modified,ready=0,kind=excluded.kind,
+        let mut insert=tx.prepare_cached("INSERT INTO files(folder,path,size,modified,name,folded,ext,kind,family,ready)
+            VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(path) DO UPDATE SET size=excluded.size,
+            modified=excluded.modified,ready=excluded.ready,kind=excluded.kind,
             digest=CASE WHEN files.kind=excluded.kind THEN files.digest END
             WHERE files.modified<>excluded.modified OR files.size<>excluded.size OR files.kind<>excluded.kind")?;
         let mut same=tx.prepare_cached("SELECT EXISTS(SELECT 1 FROM files WHERE folder=? AND path=? AND size=? AND modified=? AND ready=1)")?;
@@ -44,6 +44,11 @@ fn register(db: &mut Connection, fid: i64, batch: &mut Vec<Record>) -> Result<()
                 .and_then(|n| n.to_str())
                 .context("invalid filename")?;
             let ext = p.extension().and_then(|n| n.to_str()).unwrap_or_default();
+            // Filename-only formats need no decoder, digest or embedding.
+            // Finish these in the scan transaction instead of one WAL commit
+            // per file. Keep processing pending rows left by older builds.
+            let kind = names::kind(&p);
+            let complete = kind == "other" && !names::plain(&p);
             insert.execute(params![
                 fid,
                 path,
@@ -52,8 +57,9 @@ fn register(db: &mut Connection, fid: i64, batch: &mut Vec<Record>) -> Result<()
                 name,
                 names::fold(name),
                 names::fold(ext),
-                names::kind(&p),
-                names::family(name)
+                kind,
+                names::family(name),
+                complete
             ])?;
         }
     }
@@ -268,9 +274,16 @@ impl Indexer<'_> {
                     process(primary, left);
                     spawned.is_ok_and(|handle| handle.join().is_ok())
                 });
-                if !complete {
+                if !complete || right.iter().any(|j| !matches!(j.output, Some(Ok(_)))) {
+                    // A failed second scratch allocation must not discard
+                    // otherwise indexable files. Retry just the missing work.
                     self.parallel = false;
-                    process(primary, right);
+                    self.helper = None;
+                    for job in right {
+                        if !matches!(job.output, Some(Ok(_))) {
+                            process(primary, std::slice::from_mut(job));
+                        }
+                    }
                 }
                 return Ok(());
             }
@@ -371,6 +384,10 @@ impl Indexer<'_> {
                 Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
             })?
             .collect::<Result<Vec<_>, _>>()?;
+        let parts: Vec<_> = parts
+            .into_iter()
+            .filter(|(_, body)| !body.trim().is_empty())
+            .collect();
         let texts = self.inputs(&row.path, parts.iter().map(|(_, s)| s));
         let mut batches = jobs(std::iter::once(texts.as_slice()));
         self.encode(&mut batches)?;
@@ -555,12 +572,14 @@ fn failed(db: &mut Connection, row: &Item, preserve: bool, err: anyhow::Error) -
         eprintln!("index {id}: {err:#}");
     }
     let tx = db.transaction()?;
-    if preserve && unchanged(&row.path, row.size, row.time) {
-        tx.execute("UPDATE files SET ready=-1 WHERE id=?", [id])?;
-    } else {
+    let updated = tx.execute(
+        "UPDATE files SET ready=-1 WHERE id=? AND modified=? AND size=? AND ready<>1",
+        params![id, row.time, row.size],
+    )?;
+    if updated == 1 && !(preserve && unchanged(&row.path, row.size, row.time)) {
         tx.execute("DELETE FROM parts WHERE file=?", [id])?;
         tx.execute("DELETE FROM pending_packs WHERE file=?", [id])?;
-        tx.execute("UPDATE files SET digest=NULL,ready=-1 WHERE id=?", [id])?;
+        tx.execute("UPDATE files SET digest=NULL WHERE id=?", [id])?;
     }
     tx.commit()?;
     Ok(())
@@ -574,7 +593,8 @@ pub fn run(home: &Path, app: &Path) -> Result<u8> {
     // The catalog's insert/delete triggers do not cover timestamp-only
     // changes. Even when a digest stays the same a date filter can change.
     db.execute_batch(
-        "CREATE TEMP TABLE offline(id INTEGER PRIMARY KEY);
+        "CREATE INDEX IF NOT EXISTS pending_by_size ON files(size,id) WHERE ready<>1;
+        CREATE TEMP TABLE offline(id INTEGER PRIMARY KEY);
         CREATE TEMP TRIGGER changed_time AFTER UPDATE OF modified ON main.files
         WHEN new.modified<>old.modified BEGIN UPDATE state SET revision=revision+1; END;",
     )?;
@@ -662,6 +682,29 @@ pub fn run(home: &Path, app: &Path) -> Result<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn stale_error_cannot_invalidate_a_finished_or_newer_file() -> Result<()> {
+        let mut db = Connection::open_in_memory()?;
+        db.execute_batch("CREATE TABLE files(id INTEGER PRIMARY KEY, ready INTEGER, modified INTEGER, size INTEGER);
+            INSERT INTO files VALUES (1,1,42,500),(2,0,45,500);")?;
+        for id in 1..=2 {
+            let row = Item {
+                id,
+                path: PathBuf::new(),
+                size: 500,
+                time: 42,
+                indexed: true,
+            };
+            failed(&mut db, &row, false, anyhow::anyhow!("late failure"))?;
+        }
+        assert_eq!(
+            db.query_row("SELECT COUNT(*) FROM files WHERE ready<0", [], |r| r
+                .get::<_, i64>(0))?,
+            0
+        );
+        Ok(())
+    }
+
     #[test]
     fn parallel_schedule_preserves_quantization_groups() {
         let files =

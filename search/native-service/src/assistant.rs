@@ -16,6 +16,12 @@ const NAME: &str = "Name this file using three to six descriptive words copied f
 
 fn generate(app: &Path, base: &Path, system: &str, data: String, count: usize) -> Option<String> {
     let folder = base.join("assistant");
+    // Six busy inference threads on a three-core machine can starve one
+    // another and time out before emitting even one selection.
+    let threads = std::thread::available_parallelism()
+        .map_or(1, usize::from)
+        .min(6)
+        .to_string();
     let mut cmd = crate::background(folder.join(if cfg!(windows) {
         "llama-completion.exe"
     } else {
@@ -31,7 +37,7 @@ fn generate(app: &Path, base: &Path, system: &str, data: String, count: usize) -
         .arg(folder.join("qwen2.5-1.5b-instruct-q4_k_m.gguf"))
         .args([
             "-t",
-            "6",
+            &threads,
             "-c",
             "768",
             "--no-repack",
@@ -73,7 +79,8 @@ fn generate(app: &Path, base: &Path, system: &str, data: String, count: usize) -
         output.take(16385).read_to_string(&mut s).ok()?;
         (s.len() <= 16384).then_some(s)
     });
-    let status = child.wait_timeout(Duration::from_secs(18)).ok().flatten();
+    // Leave headroom for search and shutdown within the broker's 35s budget.
+    let status = child.wait_timeout(Duration::from_secs(28)).ok().flatten();
     if status.is_none() {
         let _ = child.kill();
         let _ = child.wait();

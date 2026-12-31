@@ -14,7 +14,7 @@ const SIZE: usize = 32;
 type Key = Zeroizing<Vec<u8>>;
 static SESSION: OnceLock<(PathBuf, Key)> = OnceLock::new();
 
-fn private_dir(home: &Path, initialize: bool) -> Result<()> {
+pub(super) fn private_dir(home: &Path, initialize: bool) -> Result<File> {
     ensure!(
         home.is_absolute() && home.file_name().is_some(),
         "Invalid profile"
@@ -36,7 +36,7 @@ fn private_dir(home: &Path, initialize: bool) -> Result<()> {
         ensure!(initialize, "Choose a private profile");
         dir.set_permissions(Permissions::from_mode(0o700))?;
     }
-    Ok(())
+    Ok(dir)
 }
 
 fn salt_for(home: &Path, existing: bool) -> Result<[u8; SIZE]> {
