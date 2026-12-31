@@ -2,6 +2,9 @@ name: Native desktop
 on:
   push:
     branches: [phase4/native-posix]
+    paths-ignore:
+      - 'search/native-service/reports/**'
+      - 'search/native-service/PHASE4.md'
   workflow_dispatch:
 
 permissions:
@@ -100,7 +103,17 @@ jobs:
           else
             tar -xzf *.tar.gz -C stage
           fi
+      - name: Install and exercise all four model packs in the extracted app
+        run: |
+          set -euo pipefail
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            app="$RUNNER_TEMP/out/stage/ShayFind.app/Contents/MacOS"
+          else
+            app="$RUNNER_TEMP/out/stage/ShayFind"
+          fi
+          python3 -B posix/models.py "$app" "$HOME/Model test"
       - name: Test storage, format readers, installer and search
+        if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
           unset OPENSSL_DIR OPENSSL_LIB_DIR OPENSSL_INCLUDE_DIR
@@ -110,10 +123,11 @@ jobs:
           done
           cargo test --release --locked --manifest-path installer/Cargo.toml live_native_archives -- --ignored --nocapture
       - name: Check PDF text, OCR and optional media on generated files
+        if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
           if [[ "$RUNNER_OS" == macOS ]]; then
-            brew install tesseract espeak-ng
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install tesseract espeak-ng
             app="$RUNNER_TEMP/out/stage/ShayFind.app/Contents/MacOS"
           else
             sudo apt-get update -qq
@@ -121,7 +135,6 @@ jobs:
             app="$RUNNER_TEMP/out/stage/ShayFind"
           fi
           SHAY_DOCUMENTS_APP="$app" cargo test --release --locked --manifest-path documents/Cargo.toml --test documents packaged_pdf -- --ignored --nocapture
-          python3 -B posix/models.py "$app" "$HOME/Model test"
           export SHAYFIND_RECORDING_APP="$app" SHAYFIND_TEST_VOICE="$(command -v espeak-ng)"
           export SHAYFIND_RECORDING_PACK="$HOME/Model test/packs/${{ matrix.target }}-native-v1/recordings"
           cargo test --release --locked --manifest-path recordings/Cargo.toml --test recordings packaged_media -- --ignored --nocapture

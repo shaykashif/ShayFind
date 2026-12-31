@@ -54,15 +54,7 @@ fn generate(app: &Path, base: &Path, system: &str, data: String, count: usize) -
             if count > 0 { "1" } else { "14" },
         ]);
     #[cfg(unix)]
-    cmd.env(
-        if cfg!(target_os = "macos") {
-            "DYLD_LIBRARY_PATH"
-        } else {
-            "LD_LIBRARY_PATH"
-        },
-        &folder,
-    )
-    .args(["--device", "none", "--gpu-layers", "0"]);
+    shay_installer::configure_cpu(&mut cmd, &folder);
     for key in ["SystemRoot", "TEMP", "TMP"] {
         if let Some(val) = std::env::var_os(key) {
             cmd.env(key, val);

@@ -214,39 +214,51 @@ pub(super) fn unpack_runtime(
     Ok(())
 }
 
+/// Keep the install probe and offline inference on the same CPU backend.
+pub fn configure_cpu(cmd: &mut Command, folder: &Path) {
+    cmd.args(["--device", "none", "--gpu-layers", "0"]);
+    #[cfg(target_os = "linux")]
+    cmd.env("LD_LIBRARY_PATH", folder);
+    #[cfg(target_os = "macos")]
+    {
+        // llama.cpp enumerates Metal devices before parsing --device. On a
+        // virtual Mac even the version probe can block during that step.
+        // The pinned dylibs already have @loader_path install names.
+        let _ = folder;
+        cmd.env("GGML_METAL_DEVICES", "0");
+    }
+}
+
 pub(super) fn check_runtime(stage: &Path, cancel: &AtomicBool) -> Result<()> {
     check(cancel)?;
     let folder = stage.join("assistant");
-    let mut child = Command::new(folder.join("llama-completion"))
-        .args([
-            "--offline",
-            "--device",
-            "none",
-            "--gpu-layers",
-            "0",
-            "--version",
-        ])
-        .current_dir(&folder)
-        .env_clear()
-        .env(
-            if cfg!(target_os = "macos") {
-                "DYLD_LIBRARY_PATH"
-            } else {
-                "LD_LIBRARY_PATH"
-            },
-            &folder,
-        )
+    let mut cmd = Command::new(folder.join("llama-completion"));
+    cmd.current_dir(&folder).env_clear().arg("--offline");
+    configure_cpu(&mut cmd, &folder);
+    let mut child = cmd
+        .arg("--version")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stderr(if cfg!(test) {
+            Stdio::inherit()
+        } else {
+            Stdio::null()
+        })
         .spawn()?;
     let start = Instant::now();
     loop {
         match child.try_wait() {
             Ok(Some(status)) if status.success() => return Ok(()),
-            Ok(Some(_)) => break,
+            Ok(Some(status)) => {
+                if cfg!(test) {
+                    eprintln!("Assistant startup returned {status}");
+                }
+                break;
+            }
             Ok(None)
-                if !cancel.load(Ordering::Acquire) && start.elapsed() < Duration::from_secs(15) =>
+                if !cancel.load(Ordering::Acquire)
+                    && start.elapsed()
+                        < Duration::from_secs(if cfg!(target_os = "macos") { 45 } else { 15 }) =>
             {
                 thread::sleep(Duration::from_millis(50))
             }

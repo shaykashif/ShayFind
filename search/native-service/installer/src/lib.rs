@@ -9,6 +9,8 @@ pub mod packs;
 mod plan;
 #[cfg(unix)]
 mod posix;
+#[cfg(unix)]
+pub use posix::configure_cpu;
 #[cfg(test)]
 mod tests;
 
