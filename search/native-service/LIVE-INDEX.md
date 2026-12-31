@@ -2,7 +2,7 @@
 
 [Installation](../../RELEASE-CANDIDATE.md) · [Checksums](reports/live-index/SHA256SUMS.txt) · [Package audit](reports/live-index/audit.json) · [Build and test run](https://github.com/shaykashif/ShayFind/actions/runs/53032733456) · [Source](https://github.com/shaykashif/ShayFind/tree/024cf75b06dc4dcb035fa32bb5d6b29fc03a4163)
 
-**All seven Windows additions in the release checks were searchable in under 1.5 seconds** with 100,000 existing filenames. In the same-runner comparison the first new note went from 25.64 s to 0.81 s. The five-second test includes a successful content search.
+**All eight Windows additions on clean runners were searchable in under 1.5 seconds** with 100,000 existing filenames. In the same-runner comparison the first new note went from 25.64 s to 0.81 s. The five-second test includes a successful content search.
 
 ## From saving a file to finding it
 
@@ -29,6 +29,8 @@ The paired scale test uses 100 folders on each platform and runs RC1 before RC2 
 Scale reports · [Windows](reports/live-index/scale-windows-x86_64.json) · [macOS](reports/live-index/scale-macos-arm64.json) · [Linux](reports/live-index/scale-linux-x86_64.json)
 
 The first Windows catalog build took 36% longer in this pair. The [job log](https://github.com/shaykashif/ShayFind/actions/runs/53032733456/job/164215241358) accounts for 592.53 seconds in the full scan and 1 ms in encoding and writing document text. This workload has no passages to embed. Peak RSS across the Windows scale test, including the later live search, rose from 96.5 MB to 103.6 MB. The text workload below measures memory separately.
+
+A [second paired run](https://github.com/shaykashif/ShayFind/actions/runs/53036479089) tested the packages in the opposite order. RC2 took 409.70 s to build the initial catalog against 321.88 s for RC1, a 27% increase. The [same measurements](reports/live-index/reverse-windows-x86_64.json) show 0.76 s for a new note on RC2 versus 15.76 s on RC1. Both pairs show a slower first import and faster live updates.
 
 In an additional [local Windows run](reports/live-index/mixed-windows.json) using the same packaged service, the library contained 99,900 empty files and 100 generated Markdown documents with 2,000 indexed passages across 100 folders. Once the index was idle, the same three notes took 2.76 s, 0.88 s and 0.90 s to appear first by content and were also found by filename.
 
