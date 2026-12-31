@@ -1,12 +1,18 @@
-<p align="center"><img src="search/desktop/Brand.png" width="88" alt="ShayFind pixel portrait"></p>
-
-<h1 align="center">ShayFind</h1>
-<p align="center"><strong>For everyone who has ever saved a file as <code>final_FINAL_v7.pdf</code>.</strong></p>
-<p align="center"><a href="https://github.com/shaykashif/ShayFind/releases/tag/v0.1.0-beta">Download v0.1.0 Beta</a> · <a href="#install-the-beta">Install</a> · <a href="docs/performance.md">Benchmarks</a> · <a href="https://github.com/shaykashif/ShayFind/issues">Report a bug</a></p>
+<p align="center">
+  <a href="#how-fast"><img src="docs/hero.svg" width="960" alt="ShayFind — Smart superfast local file search. About 15× faster than Windows Search for median filename lookups in a 500-file benchmark."></a>
+</p>
+<p align="center">
+  <a href="https://github.com/shaykashif/ShayFind/releases/tag/v0.1.0-beta"><img src="docs/download.svg" alt="Download Beta"></a>
+  <a href="#install-the-beta"><img src="docs/install.svg" alt="Install"></a>
+  <a href="docs/performance.md"><img src="docs/speed.svg" alt="Benchmarks"></a>
+  <a href="https://github.com/shaykashif/ShayFind/issues"><img src="docs/feedback.svg" alt="Report a bug"></a>
+</p>
 
 ![Windows demo of searching for a cabin by the lake, finding Cedar Cove.pdf and looking up Friday's 4 pm check-in on page two](docs/shayfind.gif)
 
 ## What do you remember?
+
+For everyone who has ever saved a file as `final_FINAL_v7.pdf`.
 
 | You remember… | Try this |
 | --- | --- |
@@ -19,7 +25,7 @@
 
 ## How fast?
 
-**200 filename searches · 500 indexed files · Windows 11**
+⚡ **About 15× faster than Windows Search** on median filename lookups across 200 queries and 500 indexed files on Windows 11.
 
 | Filename search | Median time |
 | --- | ---: |
