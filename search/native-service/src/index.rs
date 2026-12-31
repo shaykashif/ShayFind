@@ -67,10 +67,14 @@ fn register(db: &mut Connection, fid: i64, batch: &mut Vec<Record>) -> Result<()
     Ok(())
 }
 
-fn scan(db: &mut Connection, fid: i64, root: &Path) -> Result<()> {
+fn scan(db: &mut Connection, fid: i64, root: &Path, subtree: bool) -> Result<()> {
     // Keep the seen set on this private, memory-only connection. Prune only
     // if the entire tree was readable. Preserve IDs and feedback on edits.
-    db.execute_batch("DELETE FROM scanned;")?;
+    // Separate root scans can clear the set. A targeted batch needs the
+    // union of all visited paths when scheduling pending work below.
+    if !subtree {
+        db.execute_batch("DELETE FROM scanned;")?;
+    }
     let mut rows = Vec::with_capacity(200);
     walker::visit(root, |path, size, modified| {
         rows.push((
@@ -86,7 +90,28 @@ fn scan(db: &mut Connection, fid: i64, root: &Path) -> Result<()> {
     if !rows.is_empty() {
         register(db, fid, &mut rows)?
     }
-    db.execute("DELETE FROM files WHERE folder=? AND NOT EXISTS(SELECT 1 FROM scanned WHERE scanned.path=files.path)",[fid])?;
+    if subtree {
+        prune_subtree(db, fid, root)?;
+    } else {
+        db.execute("DELETE FROM files WHERE folder=? AND NOT EXISTS(SELECT 1 FROM scanned WHERE scanned.path=files.path)",[fid])?;
+    }
+    Ok(())
+}
+
+fn prune_subtree(db: &Connection, fid: i64, root: &Path) -> Result<()> {
+    // Walkers store absolute paths with the native separator. Exact binary
+    // bounds avoid LIKE wildcards, case folding and sibling-prefix matches.
+    let root = root.to_str().context("invalid folder")?;
+    let sep = std::path::MAIN_SEPARATOR;
+    let lower = format!("{root}{sep}");
+    let upper = format!("{root}{}", char::from(sep as u8 + 1));
+    // Keep the folder guard, but let SQLite seek in the unique path index.
+    // A plain folder=? can otherwise scan every row in the watched library.
+    db.execute(
+        "DELETE FROM files WHERE path>=? AND path<? AND +folder=?
+         AND NOT EXISTS (SELECT 1 FROM scanned WHERE scanned.path=files.path)",
+        params![lower, upper, fid],
+    )?;
     Ok(())
 }
 
@@ -591,31 +616,31 @@ fn failed(db: &mut Connection, row: &Item, preserve: bool, err: anyhow::Error) -
 
 pub const PARTIAL: u8 = 4;
 
-// A watcher path is a hint, never a grant of access. Require the normal
-// walker checks and membership in a selected root. Validate the entire set
-// before writing any row. Ambiguous updates fall back to the ordinary scan.
-fn changed_files(roots: &[(i64, PathBuf)], paths: &[PathBuf]) -> Option<Vec<(i64, Record)>> {
+#[derive(Default)]
+struct Updates {
+    files: Vec<(i64, Record)>,
+    folders: Vec<(i64, PathBuf)>,
+}
+
+impl Updates {
+    fn include_folder(&mut self, fid: i64, path: &Path) {
+        if self.folders.iter().any(|(_, dir)| path.starts_with(dir)) {
+            return;
+        }
+        self.folders.retain(|(_, dir)| !dir.starts_with(path));
+        self.folders.push((fid, path.to_owned()));
+    }
+}
+
+// A watcher path is a hint, never a grant of access. Validate the entire set
+// before writing any row. Renames, removals, unsafe paths and ambiguous
+// batches still take the full scan path.
+fn changed_files(roots: &[(i64, PathBuf)], paths: &[PathBuf]) -> Option<Updates> {
     if paths.is_empty() {
         return None;
     }
-    let mut result = Vec::new();
+    let mut updates = Updates::default();
     for path in paths {
-        let (id, _) = roots
-            .iter()
-            .find(|(_, root)| path.starts_with(root) && path != root)?;
-        if walker::safe_file(path).as_ref() != Some(path) {
-            // Windows may include a directory timestamp with a child event.
-            // Only drop a redundant parent when another event identifies the child.
-            #[cfg(windows)]
-            if paths
-                .iter()
-                .any(|other| other.parent() == Some(path.as_path()))
-                && walker::safe_root(path).as_ref() == Some(path)
-            {
-                continue;
-            }
-            return None;
-        }
         if !path.is_absolute()
             || path
                 .components()
@@ -623,24 +648,42 @@ fn changed_files(roots: &[(i64, PathBuf)], paths: &[PathBuf]) -> Option<Vec<(i64
         {
             return None;
         }
+        let (id, _) = roots
+            .iter()
+            .find(|(_, root)| path.starts_with(root) && path != root)?;
+        if walker::safe_file(path).as_ref() != Some(path) {
+            // ReadDirectoryChangesW can report a directory's timestamp long
+            // after reporting its child. Never rescan unrelated folders for it.
+            if walker::safe_root(path).as_ref() != Some(path) {
+                return None;
+            }
+            updates.include_folder(*id, path);
+            continue;
+        }
         let meta = path.symlink_metadata().ok()?;
         if !meta.is_file() {
             return None;
         }
-        let modified = modified_ns(&meta);
-        result.push((
+        updates.files.push((
             *id,
             (
                 path.clone(),
                 meta.len().try_into().ok()?,
-                modified.try_into().ok()?,
+                modified_ns(&meta).try_into().ok()?,
             ),
         ));
     }
-    (!result.is_empty()).then_some(result)
+    // Scan a newly created directory even when the same packet also lists
+    // some of its children. Register each file only once.
+    updates
+        .files
+        .retain(|(_, (path, _, _))| !updates.folders.iter().any(|(_, dir)| path.starts_with(dir)));
+    Some(updates)
 }
 
 pub fn run(home: &Path, app: &Path, changes: &[PathBuf]) -> Result<u8> {
+    let metrics = std::env::var_os("SHAYFIND_METRICS").is_some();
+    let start = std::time::Instant::now();
     let mut db = shay_store::connect(home, false)?;
     let mut outcome = 0;
     // The catalog's insert/delete triggers do not cover timestamp-only
@@ -656,12 +699,22 @@ pub fn run(home: &Path, app: &Path, changes: &[PathBuf]) -> Result<u8> {
     let updates = changed_files(&roots, changes);
     let partial = updates.is_some();
     if let Some(updates) = updates {
-        for (id, record) in updates {
+        if metrics {
+            eprintln!(
+                "Update scope: {} files, {} subtrees",
+                updates.files.len(),
+                updates.folders.len()
+            );
+        }
+        for (id, root) in updates.folders {
+            scan(&mut db, id, &root, true)?;
+        }
+        for (id, record) in updates.files {
             register(&mut db, id, &mut vec![record])?;
         }
     } else {
         for (id, root) in roots {
-            if let Err(err) = scan(&mut db, id, &root) {
+            if let Err(err) = scan(&mut db, id, &root, false) {
                 if std::env::var_os("SHAYFIND_NATIVE_DEBUG").is_some() {
                     eprintln!("scan {id}: {err:#}");
                 }
@@ -670,6 +723,7 @@ pub fn run(home: &Path, app: &Path, changes: &[PathBuf]) -> Result<u8> {
             }
         }
     }
+    let scan_time = start.elapsed();
     let model = text_model(&db, home, app)?;
     let parallel = model.as_ref().is_some_and(|m| m.ends_with("mini"))
         && std::thread::available_parallelism().is_ok_and(|n| n.get() >= 3);
@@ -738,13 +792,68 @@ pub fn run(home: &Path, app: &Path, changes: &[PathBuf]) -> Result<u8> {
         indexer.flush(&mut db, &mut queue, &mut outcome)?;
     }
     drop(indexer);
+    let indexed = start.elapsed();
     crate::neighbors::persist(&db)?;
+    if metrics {
+        eprintln!(
+            "Index timings (ms): targeted={partial} scan={} encode_write={} graph={}",
+            scan_time.as_millis(),
+            (indexed - scan_time).as_millis(),
+            (start.elapsed() - indexed).as_millis()
+        );
+    }
     Ok(outcome)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn nested_changes_are_visited_once() {
+        let mut plan = Updates::default();
+        let root = Path::new("ab");
+        plan.include_folder(1, &root.join("nested"));
+        plan.include_folder(1, Path::new("abc"));
+        plan.include_folder(1, root);
+        plan.include_folder(1, &root.join("another"));
+        assert_eq!(
+            plan.folders,
+            [(1, PathBuf::from("abc")), (1, PathBuf::from("ab"))]
+        );
+    }
+
+    #[test]
+    fn folder_pruning_is_limited_to_missing_descendants() -> Result<()> {
+        let db = Connection::open_in_memory()?;
+        db.execute_batch(
+            "CREATE TABLE files(id INTEGER PRIMARY KEY, folder INTEGER, path TEXT UNIQUE);
+                          CREATE TEMP TABLE scanned(path TEXT PRIMARY KEY) WITHOUT ROWID;",
+        )?;
+        let parent = Path::new("notes_%");
+        let rows = [
+            (1, parent.join("kept")),
+            (1, parent.join("d").join("gone")),
+            (1, Path::new("notes_%more").join("sibling")),
+            (1, Path::new("notesXX").join("other")),
+            (2, parent.join("other root")),
+            (1, Path::new("NOTES_%").join("case")),
+        ];
+        for (i, (folder, path)) in rows.iter().enumerate() {
+            db.execute(
+                "INSERT INTO files VALUES(?,?,?)",
+                params![i as i64, folder, path.to_str().unwrap()],
+            )?;
+        }
+        db.execute("INSERT INTO scanned SELECT path FROM files WHERE id=0", [])?;
+        prune_subtree(&db, 1, parent)?;
+        let kept = db
+            .prepare("SELECT id FROM files ORDER BY id")?
+            .query_map([], |r| r.get::<_, i64>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        assert_eq!(kept, [0, 2, 3, 4, 5]);
+        Ok(())
+    }
+
     #[test]
     fn stale_error_cannot_invalidate_a_finished_or_newer_file() -> Result<()> {
         let mut db = Connection::open_in_memory()?;

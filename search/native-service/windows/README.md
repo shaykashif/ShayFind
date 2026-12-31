@@ -1,6 +1,6 @@
 # ShayFind for Windows x64
 
-Version 0.2.0-rc.1 · Unsigned release candidate
+Version 0.2.0-rc.2 · Unsigned release candidate
 
 ## Install
 

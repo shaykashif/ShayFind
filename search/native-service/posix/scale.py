@@ -131,6 +131,47 @@ def check_updates(app, root, key):
         other.unlink()
         wait_for(0)
 
+        # Moving in a populated directory need not generate events for
+        # every child. The similar sibling must survive each reconciliation.
+        sibling = folder / "Trailhead"
+        sibling.mkdir()
+        guide = sibling / "Guide.txt"
+        guide.write_text("mountain shelter", encoding="utf-8")
+        wait_for(1, guide, "mountain shelter")
+        staged = root / "Incoming"
+        (staged / "North").mkdir(parents=True)
+        (staged / "Map.txt").write_text("granite ridge", encoding="utf-8")
+        (staged / "North" / "Camp.txt").write_text("pine forest", encoding="utf-8")
+        (staged / "North" / "api_key.txt").write_text("excluded entry", encoding="utf-8")
+        trail = staged.rename(folder / "Trail")
+        survivors = {guide: "mountain shelter", trail / "Map.txt": "granite ridge",
+                     trail / "North" / "Camp.txt": "pine forest"}
+
+        def verify_survivors():
+            for path, phrase in survivors.items():
+                wait_for(len(survivors), path, phrase)
+                hits = call("names", query=path.name)["results"]
+                if [hit["path"] for hit in hits] != [str(path)]:
+                    raise AssertionError("Missing or stale filename after a folder update")
+            if call("names", query="api_key")["results"]:
+                raise AssertionError("Nested excluded file was indexed")
+
+        verify_survivors()
+        extra = trail / "North" / "Crossing.txt"
+        survivors[extra] = "suspension bridge"
+        extra.write_text(survivors[extra], encoding="utf-8")
+        verify_survivors()
+        moved = trail.rename(folder / "Path")
+        survivors = {moved / path.relative_to(trail) if path.is_relative_to(trail) else path: body
+                     for path, body in survivors.items()}
+        verify_survivors()
+        for path in [moved / "North" / "Camp.txt", moved / "North" / "Crossing.txt"]:
+            path.unlink()
+            del survivors[path]
+        (moved / "North" / "api_key.txt").unlink()
+        (moved / "North").rmdir()
+        verify_survivors()
+
 
 def benchmark(candidate, prior, root, count):
     """Compare previous and current services on identical throwaway files."""
@@ -153,6 +194,7 @@ def benchmark(candidate, prior, root, count):
         raise AssertionError("The two service executables are identical")
     check_updates(candidate, root, key)
     report["live_create_edit_rename_delete_exclusion"] = True
+    report["populated_subtree_and_prefix_sibling"] = True
     return report
 
 

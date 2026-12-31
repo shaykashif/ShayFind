@@ -46,10 +46,14 @@ impl Encoder {
         Self::configured(model_dir, ort_library, threads, true)
     }
 
-    fn configured(model_dir: &Path, ort_library: &Path, threads: usize, arena: bool) -> Result<Self> {
+    fn configured(model_dir: &Path, ort_library: &Path, threads: usize, indexing: bool) -> Result<Self> {
         let env = environment(ort_library)?;
         let session = Session::builder(&env)?
-            .with_execution_providers([ep::CPU::default().with_arena_allocator(arena).build()])
+            .with_execution_providers([ep::CPU::default().with_arena_allocator(indexing).build()])
+            .map_err(ort::Error::<()>::from)?
+            // Indexing sees many different batch lengths and token counts.
+            // Reuse the CPU arena, without caching per-shape allocation plans.
+            .with_memory_pattern(!indexing)
             .map_err(ort::Error::<()>::from)?
             .with_inter_threads(1)
             .map_err(ort::Error::<()>::from)?

@@ -1,15 +1,16 @@
-name: Native release candidate
+name: Live indexing and memory
 on:
   push:
-    branches: [phase5/release-candidate]
+    branches: [perf/live-index]
     paths-ignore:
       - 'search/native-service/reports/**'
-      - 'search/native-service/PHASE5.md'
+      - 'search/native-service/LIVE-INDEX.md'
+      - '.github/workflows/live-baseline.yml'
       - 'README.md'
       - 'RELEASE-CANDIDATE.md'
   workflow_dispatch:
     inputs:
-      phase4_archives:
+      rc1_archives:
         description: Compare with the archived macOS and Linux preview as long as it is available
         type: boolean
         default: true
@@ -196,10 +197,10 @@ jobs:
         with:
           python-version: "3.12.5"
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
-        if: github.event_name == 'push' || inputs.phase4_archives
+        if: github.event_name == 'push' || inputs.rc1_archives
         with:
           github-token: ${{ github.token }}
-          run-id: 52931950591
+          run-id: 53025551976
           name: native-${{ matrix.target }}
           path: prior
       - name: Verify the previous native build and benchmark both controls on the development set
@@ -209,7 +210,7 @@ jobs:
           python -m pip install --disable-pip-version-check --no-deps --require-hashes -r "source/search/requirements-${{ matrix.target }}.txt"
           python -m pip install --disable-pip-version-check psutil==7.1.3
           if [[ ! -d prior ]]; then
-            if [[ "${{ github.event_name }}" != workflow_dispatch || "${{ inputs.phase4_archives }}" != false ]]; then
+            if [[ "${{ github.event_name }}" != workflow_dispatch || "${{ inputs.rc1_archives }}" != false ]]; then
               exit 1
             fi
             python -B source/search/native-service/posix/release_compare.py "$APP" package report.json
@@ -217,7 +218,7 @@ jobs:
           fi
           (
             cd prior
-            grep -F "ShayFind-native-${{ matrix.target }}." ../source/search/native-service/reports/phase4/SHA256SUMS.txt | shasum -a 256 -c -
+            grep -F "ShayFind-native-${{ matrix.target }}." ../source/search/native-service/reports/phase5/SHA256SUMS.txt | shasum -a 256 -c -
           )
           if [[ "$RUNNER_OS" == macOS ]]; then
             ditto -x -k prior/*.zip prior
@@ -256,22 +257,11 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12.5"
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          ref: 5c4606037f35a5f24a45c84a0d0b120d94ef4208
-          path: control
-          sparse-checkout: |
-            search/native-service
-            search/rust-prototype
-          persist-credentials: false
       - name: Build the desktop and run service tests
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
           . ./search/native-service/windows/package.ps1 -Output "$env:RUNNER_TEMP/out"
-          # Retain identical compiler flags for the baseline in the next step.
-          "CARGO_ENCODED_RUSTFLAGS=$env:CARGO_ENCODED_RUSTFLAGS" >> $env:GITHUB_ENV
-          "CMAKE_GENERATOR=$env:CMAKE_GENERATOR" >> $env:GITHUB_ENV
           cargo test --locked --release --manifest-path search/native-service/Cargo.toml
           if ($LASTEXITCODE) { throw 'Service tests failed' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -280,22 +270,6 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           path: ${{ runner.temp }}/out/ShayFind-native-windows-x86_64.zip*
-      - name: Compile the previous Rust service for comparison
-        run: |
-          . "$env:RUNNER_TEMP/out/build/source/search/native-service/store/setup.ps1"
-          $env:CMAKE_TOOLCHAIN_FILE="$env:GITHUB_WORKSPACE/search/native-service/aom.cmake"
-          $env:LIB_AOM_DECODE_WIDTH_LIMIT='20000'
-          $env:LIB_AOM_DECODE_HEIGHT_LIMIT='20000'
-          $env:CMAKE_PROGRAM_PATH=Join-Path $env:ProgramFiles 'Git/usr/bin'
-          (Get-Item control/search/native-service/src/index.rs).LastWriteTimeUtc = [datetime]::UtcNow
-          cargo build --locked --release --manifest-path control/search/native-service/Cargo.toml
-          if ($LASTEXITCODE) { throw 'Baseline build failed' }
-          Copy-Item -LiteralPath "$env:CARGO_TARGET_DIR/release/ShayFindService.exe" -Destination "$env:RUNNER_TEMP/control.exe"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: windows-benchmark-control
-          retention-days: 7
-          path: ${{ runner.temp }}/control.exe
 
   windows-models:
     needs: windows
@@ -335,32 +309,105 @@ jobs:
         run: ./source/search/native-service/windows/smoke.ps1 -Output "$env:RUNNER_TEMP/out"
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
         with:
-          name: windows-benchmark-control
-          path: ${{ runner.temp }}
+          github-token: ${{ github.token }}
+          run-id: 53025551976
+          name: native-windows-x86_64
+          path: baseline
+      - name: Verify and extract the RC1 package
+        run: |
+          $zip='baseline/ShayFind-native-windows-x86_64.zip'
+          if ((Get-FileHash $zip).Hash -ne 'a18f8472fb901af8c1255133f2a4067fb40e1ade541dbc2fc9ce06f61bfd6cca') { throw 'Wrong control package' }
+          [IO.Compression.ZipFile]::ExtractToDirectory($zip,'control')
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12.5"
       - name: Measure the published beta, previous Rust service and candidate
         run: |
           $app="$env:RUNNER_TEMP/out/clean/ShayFind"
-          $control="$env:RUNNER_TEMP/prior"
-          Copy-Item -LiteralPath $app -Destination $control -Recurse
-          if ((Get-FileHash "$env:RUNNER_TEMP/control.exe").Hash -eq (Get-FileHash "$app/ShayFindService.exe").Hash) { throw "Identical control and candidate" }
-          Copy-Item -LiteralPath "$env:RUNNER_TEMP/control.exe" -Destination "$control/ShayFindService.exe" -Force
           python -m pip install --disable-pip-version-check psutil==7.1.3
-          python -B source/search/native-service/posix/release_compare.py "$app" "$env:RUNNER_TEMP/out" report.json --prior "$control"
+          python -B source/search/native-service/posix/release_compare.py "$app" "$env:RUNNER_TEMP/out" report.json --prior control/ShayFind --prior-package baseline
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: report-windows-x86_64
           path: report.json
           if-no-files-found: warn
-      - name: Test a separate 100,000-file library and automatic indexing
-        if: ${{ !cancelled() }}
-        run: python -B source/search/native-service/posix/scale.py "$env:RUNNER_TEMP/out/clean/ShayFind" "$env:RUNNER_TEMP/prior" scale.json
+
+  windows-scale:
+    needs: windows
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12.5"
+      - name: Install the external measurement tool
+        run: python -m pip install --disable-pip-version-check psutil==7.1.3
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53025551976
+          name: native-windows-x86_64
+          path: baseline
+      - name: Verify and extract the RC1 package
+        run: |
+          $zip='baseline/ShayFind-native-windows-x86_64.zip'
+          if ((Get-FileHash $zip).Hash -ne 'a18f8472fb901af8c1255133f2a4067fb40e1ade541dbc2fc9ce06f61bfd6cca') { throw 'Wrong control package' }
+          [IO.Compression.ZipFile]::ExtractToDirectory($zip,'control')
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
+        with:
+          name: native-windows-x86_64
+          path: ${{ runner.temp }}/out
+      - name: Verify the downloaded release and measure two 100,000-file libraries
+        run: |
+          $out="$env:RUNNER_TEMP/out"
+          ./search/native-service/windows/smoke.ps1 -Output "$out"
+          $env:SHAYFIND_METRICS='1'
+          python -B -u search/native-service/posix/scale.py "$out/clean/ShayFind" control/ShayFind scale.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: ${{ !cancelled() }}
+        if: always()
         with:
           name: scale-windows-x86_64
           path: scale.json
           if-no-files-found: error
+      - name: Require live content search in under five seconds
+        run: |
+          $sample=Get-Content -Raw scale.json | ConvertFrom-Json
+          if ($sample.native.files -ne 100000 -or $sample.native.write_to_search_ms -ge 5000) { throw "New file budget missed" }
+
+  windows-live:
+    needs: windows
+    runs-on: windows-2025
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12.5"
+      - name: Install the external measurement tool
+        run: python -m pip install --disable-pip-version-check psutil==7.1.3
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
+        with:
+          name: native-windows-x86_64
+          path: ${{ runner.temp }}/out
+      - name: Measure three more independent notes without manual rescans
+        run: |
+          $out="$env:RUNNER_TEMP/out"
+          ./search/native-service/windows/smoke.ps1 -Output "$out"
+          $env:SHAYFIND_METRICS='1'
+          python -B -u search/native-service/posix/latency.py "$out/clean/ShayFind" latency.json --count 100000
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: latency-windows-x86_64
+          path: latency.json
+          if-no-files-found: error
+      - name: Require all three notes in under five seconds
+        run: |
+          $sample=Get-Content -Raw latency.json | ConvertFrom-Json
+          if ($sample.name_only_files -ne 100000 -or $sample.notes.Count -ne 3 -or !$sample.all_under_5s) { throw "New file budget missed" }
