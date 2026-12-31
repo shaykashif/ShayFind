@@ -245,6 +245,7 @@ impl Desktop {
                     self.new = false;
                 }
                 if op == "add" {
+                    self.error.clear();
                     self.path.clear();
                 }
                 self.state = r;
@@ -356,6 +357,7 @@ impl Desktop {
             });
         });
         if submit || ui.input(|i| i.key_pressed(Key::Enter)) {
+            self.error.clear();
             if folder {
                 self.send(json!({"op":"add","path":self.path}));
             } else {
@@ -761,6 +763,7 @@ impl eframe::App for Desktop {
                     self.navigate(Page::Models);
                 }
                 if self.packs.len() == 4 {
+                    self.smoke = false;
                     println!("ShayFind desktop ready");
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }

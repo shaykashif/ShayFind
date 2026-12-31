@@ -40,8 +40,14 @@ def fixture(folder):
         manifest[rel] = hashlib.sha256(data).hexdigest()
     if hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest() != DIGEST:
         raise ValueError("The frozen development corpus differs")
-    for name in ("modules-dev-a.tsv", "modules-dev-b.tsv"):
-        with (SOURCE / "eval" / name).open(encoding="utf-8-sig") as stream:
+    for name, sha in {
+        "modules-dev-a.tsv": "a5a3352bb619a74c44871bc910b479546fed9eb410df96db120017e5d1cd5481",
+        "modules-dev-b.tsv": "eaa51e19ec75e64594fc57cff79c4e723596dd906e5ed093760908baffc1de70",
+    }.items():
+        path = SOURCE / "eval" / name
+        if hashlib.sha256(path.read_bytes()).hexdigest() != sha:
+            raise ValueError("Frozen development labels differ")
+        with path.open(encoding="utf-8-sig") as stream:
             queries.extend((r["query"], paths[r["module"]]) for r in csv.DictReader(stream, delimiter="\t"))
     assert len(set(q.strip().casefold() for q, _ in queries)) == 120
     assert Counter(t for _, t in queries) == Counter({paths[k]: 2 for k in modules[:60]})
@@ -180,11 +186,22 @@ def benchmark(app, package, output, root):
               "queries": len(questions), "beta_archive_bytes": beta_size,
               "native_archive_bytes": package.stat().st_size, "native_sha256": hashlib.sha256(package.read_bytes()).hexdigest()}
     versions = {"beta": beta, "native": app}
+    # Alternate short startup trials to reduce first-run and order effects.
+    trials = {"beta": [], "native": []}
+    for run in range(6):
+        for name in (versions if run % 2 == 0 else reversed(versions)):
+            stats = {}
+            empty = root / f"empty-{run}-{name}"
+            empty.mkdir(mode=0o700)
+            with service(versions[name], name == "native", empty, key, stats) as (_, state):
+                assert state["files"] == 0
+            trials[name].append(stats["service_ready_ms"])
+    report["ready_trials_ms"] = trials
     hashes, graphs, responses, ranks = {}, {}, {}, {}
     for name, program in versions.items():
         home = root / name
         home.mkdir(mode=0o700)
-        stats = report[name] = {}
+        stats = report[name] = {"median_ready_ms": round(median(trials[name]), 3)}
         results, times, positions = [], [], []
         with service(program, name == "native", home, key, stats) as (call, _):
             start = perf_counter()
@@ -209,6 +226,8 @@ def benchmark(app, package, output, root):
     report["identical_index"] = {k: hashes["beta"][k] == hashes["native"][k] for k in hashes["beta"]}
     report["identical_responses"] = sum(a == b for a, b in zip(*responses.values(), strict=True))
     for n in (1, 5):
+        report[f"same_ordered_top{n}"] = sum(
+            [r["path"] for r in a[:n]] == [r["path"] for r in b[:n]] for a, b in zip(*responses.values(), strict=True))
         report[f"top{n}_changes"] = dict(
             lost=sum(a <= n < b for a, b in zip(*ranks.values(), strict=True)),
             gained=sum(b <= n < a for a, b in zip(*ranks.values(), strict=True)))
@@ -229,9 +248,39 @@ def benchmark(app, package, output, root):
             report["same_graph_replay"][name] = sum(
                 call("search", query=q)["results"] == original
                 for (q, _), original in zip(questions, responses[donor], strict=True))
+    # Two additional graph builds per engine, with the original embeddings
+    # and queries held fixed. Keep every run, including the first pair.
+    repeat = report["rebuilds"] = {}
+    for name, other in (("beta", "native"), ("native", "beta")):
+        repeat[name] = []
+        for _ in range(2):
+            home = root / name
+            set_session_key(home, key)
+            with closing(catalog.connect(home)) as db:
+                db.execute("DELETE FROM graphs")
+            with service(versions[name], name == "native", home, key, {}) as (call, state):
+                idle(call, call("rescan"))
+                rebuilt = [call("search", query=q)["results"] for q, _ in questions]
+            with closing(catalog.connect(home)) as db:
+                rows = [tuple(r) for r in db.execute("SELECT space,bucket,high,graph FROM graphs")]
+                assert rows
+            target = root / other
+            set_session_key(target, key)
+            with closing(catalog.connect(target)) as db, catalog.transaction(db):
+                db.execute("DELETE FROM graphs")
+                db.executemany("INSERT INTO graphs(space,bucket,high,graph) VALUES(?,?,?,?)", rows)
+            with service(versions[other], other == "native", target, key, {}) as (call, state):
+                idle(call, state)
+                matched = sum(call("search", query=q)["results"] == original
+                              for (q, _), original in zip(questions, rebuilt, strict=True))
+            hits = [[row["path"] for row in result] for result in rebuilt]
+            counts = {f"top{n}": sum(t in paths[:n] for (_, t), paths in zip(questions, hits, strict=True))
+                      for n in (1, 5)}
+            repeat[name].append(dict(**counts, same_graph_replay=matched))
     print(json.dumps(report, indent=2))
     output.write_text(json.dumps(report, indent=2) + "\n")
     assert min(report["same_graph_replay"].values()) == len(questions)
+    assert all(r["same_graph_replay"] == len(questions) for trials in repeat.values() for r in trials)
     assert not any(report[f"top{n}_changes"]["lost"] for n in (1, 5))
 
 

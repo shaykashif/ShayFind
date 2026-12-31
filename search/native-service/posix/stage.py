@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import zipfile
 
 HERE = Path(__file__).resolve().parents[1]
@@ -76,6 +77,21 @@ def notices(resources):
     write(resources / "licenses/rust/components.txt", ("\n".join(sorted(index)) + "\n").encode())
 
 
+def x11(app):
+    # Use only authenticated packages from the build host's Ubuntu archive.
+    # Extract the two runtime libraries with their distribution notices.
+    with tempfile.TemporaryDirectory() as temp:
+        folder = Path(temp)
+        for package, soname in (("libxcb-xkb1", "libxcb-xkb.so.1"),
+                                ("libxkbcommon-x11-0", "libxkbcommon-x11.so.0")):
+            subprocess.run(["apt-get", "download", package], cwd=folder, check=True)
+            (archive,) = folder.glob(package + "_*.deb")
+            subprocess.run(["dpkg-deb", "-x", archive, folder], check=True)
+            write(app / "lib" / soname, (folder / "usr/lib/x86_64-linux-gnu" / soname).read_bytes())
+            write(app / "licenses" / package / "copyright",
+                  (folder / "usr/share/doc" / package / "copyright").read_bytes())
+
+
 def stage(destination, target):
     if platform.machine() != ("arm64" if MAC else "x86_64"):
         raise ValueError("Unsupported architecture")
@@ -94,6 +110,7 @@ def stage(destination, target):
     notices(resources)
     shutil.copy2(HERE / "posix/README.md", resources / "README.md")
     if not MAC:
+        x11(app)
         shutil.copy2(SOURCE / "desktop/Brand.png", app / "ShayFind.png")
     subprocess.run(["bash", str(HERE / "recordings/setup.sh"), str(app)], check=True)
     if any(p.suffix in (".py", ".pyc", ".whl", ".pyd") or "libpython" in p.name for p in destination.rglob("*")):

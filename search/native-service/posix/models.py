@@ -1,6 +1,6 @@
 """Opt-in CI check of the packaged native service. Only the test driver uses Python.
 
-Downloads Photos, Languages and Recordings into a new disposable profile.
+Downloads all four optional packs into a new disposable profile.
 The following native media test reuses the verified Recordings pack.
 """
 import json
@@ -59,7 +59,7 @@ def solid_png(color):
             chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b""))
 
 
-def search(child, folder):
+def search(child, folder, secret):
     for number, rgb in enumerate(((0, 0, 255), (255, 0, 0), (255, 255, 255))):
         (folder / f"frame{number}.png").write_bytes(solid_png(rgb))
     (folder / "info.txt").write_text(
@@ -67,7 +67,6 @@ def search(child, folder):
     (folder / "travel.txt").write_text(
         "The cabin sits near a spruce tree and has a wood stove for freezing winters.", encoding="utf-8")
 
-    secret = secrets.token_hex(16).encode()
     child.stdin.write(struct.pack("<I", len(secret)) + secret)
     seq = 0
 
@@ -116,19 +115,36 @@ def main(app, home):
     require(not setup(service, env, "list") and not home.exists(), "Listing changed the profile")
     setup(service, env, "photos", cancel=True)
     require(not any(p.is_file() for p in home.rglob("*")), "Cancelled setup left files behind")
-    packs = ("photos", "languages", "recordings")
+    packs = ("photos", "languages", "recordings", "assistant")
     for pack in packs:
         setup(service, env, pack)
     require(setup(service, env, "list") == set(packs), "Pack inventory mismatch")
     for p in home.rglob("*"):
         require(not p.is_symlink() and p.suffix not in {".py", ".pyc", ".pyd", ".whl", ".zip", ".pth"}
                 and "cpython" not in p.name and "libpython" not in p.name, f"Unexpected file {p.name}")
+    # Test the actual offline selector on a fresh English text, before
+    # switching languages. Fallback alone would not prove Qwen loaded.
+    from smoke import service as open_service, indexed
+    secret = secrets.token_hex(16).encode()
+    with tempfile.TemporaryDirectory(prefix="ShayFind-Assistant-", dir=Path.home().resolve()) as work:
+        folder = Path(work)
+        sentence = "The train to London departs at six every evening."
+        (folder / "facts.txt").write_text(sentence + " The station closes at eight.", encoding="utf-8")
+        with open_service(service, env, secret) as call:
+            require(call("status")["assistant"], "Assistant is unavailable")
+            call("add", path=str(folder))
+            indexed(call, 1, 1)
+            result = call("quote", query="When does the train to London depart?")
+            require(not result["fallback"] and result["results"][0]["snippet"] == sentence,
+                    "Assistant did not select the matching source quote")
+            call("remove", path=str(folder))
+            print("PASS Assistant selected the original sentence", flush=True)
     with tempfile.TemporaryDirectory(prefix="ShayFind-Examples-", dir=Path.home().resolve()) as folder:
         with subprocess.Popen(
             [service, "--unlock"], env=env, cwd=service.parent, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
         ) as child:
             try:
-                search(child, Path(folder))
+                search(child, Path(folder), secret)
                 child.stdin.close()
                 require(child.wait(timeout=20) == 0, "Service did not exit cleanly")
             finally:

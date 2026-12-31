@@ -40,6 +40,7 @@ jobs:
         run: |
           set -euo pipefail
           rustc -Vv
+          if [[ "$RUNNER_OS" == Linux ]]; then sudo apt-get update -qq; fi
           bash posix/package.sh "$RUNNER_TEMP/out"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -54,6 +55,51 @@ jobs:
             ~/.cargo/registry
             native-target
           key: ${{ steps.rust-cache.outputs.cache-primary-key }}
+
+  integration:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, target: linux-x86_64}
+          - {os: macos-15, target: macos-arm64}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/native-target
+      CMAKE_TOOLCHAIN_FILE: ${{ github.workspace }}/search/native-service/aom.cmake
+      MACOSX_DEPLOYMENT_TARGET: "14.0"
+    defaults:
+      run:
+        working-directory: search/native-service
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        id: rust-cache
+        with:
+          path: |
+            ~/.cargo/registry
+            native-target
+          key: native-v1-${{ matrix.target }}-${{ hashFiles('search/native-service/**/Cargo.lock') }}
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
+        with:
+          name: native-${{ matrix.target }}
+          path: ${{ runner.temp }}/out
+      - name: Verify and extract package
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/out"
+          shasum -a 256 -c *.sha256
+          mkdir stage
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            ditto -x -k *.zip stage
+          else
+            tar -xzf *.tar.gz -C stage
+          fi
       - name: Test storage, format readers, installer and search
         run: |
           set -euo pipefail
@@ -75,7 +121,7 @@ jobs:
             app="$RUNNER_TEMP/out/stage/ShayFind"
           fi
           SHAY_DOCUMENTS_APP="$app" cargo test --release --locked --manifest-path documents/Cargo.toml --test documents packaged_pdf -- --ignored --nocapture
-          python3 posix/models.py "$app" "$HOME/Model test"
+          python3 -B posix/models.py "$app" "$HOME/Model test"
           export SHAYFIND_RECORDING_APP="$app" SHAYFIND_TEST_VOICE="$(command -v espeak-ng)"
           export SHAYFIND_RECORDING_PACK="$HOME/Model test/packs/${{ matrix.target }}-native-v1/recordings"
           cargo test --release --locked --manifest-path recordings/Cargo.toml --test recordings packaged_media -- --ignored --nocapture
@@ -100,11 +146,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            # Minimal virtual desktop for a hosted server, including XKB.
-            sudo apt-get update -qq
-            sudo apt-get install -y xvfb xauth libgl1-mesa-dri libegl1 libgl1 libxkbcommon-x11-0 libxcb-xkb1
-          fi
           cd package
           shasum -a 256 -c *.sha256
           mkdir "$HOME/New user"
@@ -116,6 +157,8 @@ jobs:
             env PATH=/nonexistent "$app/ShayFind" --self-test | grep 'ShayFind desktop ready'
           else
             tar -xzf *.tar.gz -C "$HOME/New user"
+            test -f "$HOME/New user/ShayFind/lib/libxkbcommon-x11.so.0"
+            test -f "$HOME/New user/ShayFind/lib/libxcb-xkb.so.1"
             app="$HOME/New user/ShayFind"
             xvfb-run -a -e /dev/stderr env LIBGL_ALWAYS_SOFTWARE=1 PATH=/nonexistent "$app/ShayFind" --self-test | tee "$RUNNER_TEMP/launch.log"
             grep 'ShayFind desktop ready' "$RUNNER_TEMP/launch.log"
