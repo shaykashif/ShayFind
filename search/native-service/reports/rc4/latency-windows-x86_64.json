@@ -1,0 +1,98 @@
+{
+  "platform": "Windows",
+  "arch": "AMD64",
+  "service_sha256": "4d98a235e2f49312d0bcde68191afe989bc24a1ddaad44c2249f712f8a0b56b5",
+  "name_only_files": 100000,
+  "folders": 100,
+  "poll_ms": 50,
+  "notes": [
+    {
+      "ordinal": 1,
+      "workers": [
+        {
+          "role": "--updates",
+          "first_seen_ms": 284.445,
+          "last_seen_ms": 412.329
+        },
+        {
+          "role": "--reader",
+          "first_seen_ms": 630.084,
+          "last_seen_ms": 756.086
+        }
+      ],
+      "peak_rss_bytes": 103096320,
+      "write_ms": 3.827,
+      "first_busy_ms": 4.008,
+      "file_visible_ms": 308.589,
+      "passage_visible_ms": 414.603,
+      "idle_ms": 624.506,
+      "write_to_search_ms": 777.663,
+      "query_ms": 153.154,
+      "reader_ms": 129.582
+    },
+    {
+      "ordinal": 2,
+      "workers": [
+        {
+          "role": "--reader",
+          "first_seen_ms": 2.762,
+          "last_seen_ms": 595.788
+        },
+        {
+          "role": "--updates",
+          "first_seen_ms": 269.563,
+          "last_seen_ms": 423.718
+        }
+      ],
+      "peak_rss_bytes": 185004032,
+      "write_ms": 3.338,
+      "first_busy_ms": 3.514,
+      "file_visible_ms": 307.561,
+      "passage_visible_ms": 460.56,
+      "idle_ms": 616.015,
+      "write_to_search_ms": 621.482,
+      "query_ms": 5.476,
+      "reader_ms": 5.163
+    },
+    {
+      "ordinal": 3,
+      "workers": [
+        {
+          "role": "--reader",
+          "first_seen_ms": 2.482,
+          "last_seen_ms": 605.835
+        },
+        {
+          "role": "--updates",
+          "first_seen_ms": 280.596,
+          "last_seen_ms": 404.006
+        }
+      ],
+      "peak_rss_bytes": 183066624,
+      "write_ms": 4.559,
+      "first_busy_ms": 4.72,
+      "file_visible_ms": 308.697,
+      "passage_visible_ms": 460.639,
+      "idle_ms": 612.181,
+      "write_to_search_ms": 618.659,
+      "query_ms": 6.475,
+      "reader_ms": 6.187
+    }
+  ],
+  "python_process_observed": false,
+  "service_ready_ms": 119.176,
+  "peak_rss_bytes": 184422400,
+  "index_ms": 124597.646,
+  "index_peak_rss_bytes": 63377408,
+  "filename_queries": 101,
+  "first_name_ms": 4.181,
+  "warm_name_median_ms": 0.468,
+  "warm_name_p95_ms": 0.546,
+  "cold_write_to_search_ms": 777.663,
+  "max_write_to_search_ms": 777.663,
+  "warm_write_to_search_ms": [
+    621.482,
+    618.659
+  ],
+  "all_under_5s": true
+}

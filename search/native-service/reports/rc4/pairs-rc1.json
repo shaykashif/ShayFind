@@ -1,0 +1,87 @@
+{
+  "archive_sha256": {
+    "rc1": "a18f8472fb901af8c1255133f2a4067fb40e1ade541dbc2fc9ce06f61bfd6cca",
+    "rc4": "d547c62d89e0dff0bdadb32b2ff1409c04fe552c44dee96350836e26ee4b1b08"
+  },
+  "fixture_sha256": "7091e2f4653a63d3f39d7c64ecaf33e5b91d6a3f06fe509fef6c6fbf19604bf3",
+  "order": [
+    "rc1",
+    "rc4",
+    "rc4",
+    "rc1"
+  ],
+  "trials": [
+    {
+      "version": "rc1",
+      "text": {
+        "python_process_observed": false,
+        "service_ready_ms": 83.247,
+        "peak_rss_bytes": 377155584,
+        "index_ms": 161622.149,
+        "queries": 120,
+        "top1": 98,
+        "top5": 114
+      },
+      "notes": {
+        "python_process_observed": false,
+        "service_ready_ms": 68.462,
+        "peak_rss_bytes": 140541952,
+        "index_ms": 5338.691
+      }
+    },
+    {
+      "version": "rc4",
+      "text": {
+        "python_process_observed": false,
+        "service_ready_ms": 72.917,
+        "peak_rss_bytes": 247316480,
+        "index_ms": 157699.04,
+        "queries": 120,
+        "top1": 98,
+        "top5": 114
+      },
+      "notes": {
+        "python_process_observed": false,
+        "service_ready_ms": 65.319,
+        "peak_rss_bytes": 138452992,
+        "index_ms": 4236.486
+      }
+    },
+    {
+      "version": "rc4",
+      "text": {
+        "python_process_observed": false,
+        "service_ready_ms": 66.726,
+        "peak_rss_bytes": 246407168,
+        "index_ms": 175336.211,
+        "queries": 120,
+        "top1": 98,
+        "top5": 114
+      },
+      "notes": {
+        "python_process_observed": false,
+        "service_ready_ms": 882.888,
+        "peak_rss_bytes": 138616832,
+        "index_ms": 7257.148
+      }
+    },
+    {
+      "version": "rc1",
+      "text": {
+        "python_process_observed": false,
+        "service_ready_ms": 723.017,
+        "peak_rss_bytes": 376049664,
+        "index_ms": 165895.618,
+        "queries": 120,
+        "top1": 98,
+        "top5": 114
+      },
+      "notes": {
+        "python_process_observed": false,
+        "service_ready_ms": 66.662,
+        "peak_rss_bytes": 140730368,
+        "index_ms": 5167.623
+      }
+    }
+  ]
+}

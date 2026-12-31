@@ -1,20 +1,20 @@
-# ShayFind 0.2.0-rc.3
+# ShayFind 0.2.0-rc.4
 
 Search by filename or describe what you remember. Text search works offline as soon as you add a folder and the app indexes it. The desktop packages include the Rust search service, English MiniLM model, PDF reader and local database. No Python installation or first-run runtime download is needed.
 
 **This is an unsigned release candidate.** Windows may show a publisher warning. macOS uses a local ad hoc signature and has no Apple Developer ID signature or notarization. Gatekeeper may block the app. Verify the source and checksum, follow your device policy and leave system protections enabled.
 
-Windows now skips redundant folder notifications after a file changes. RC3 also batches filename writes when you first add a folder. Text indexing uses less peak memory and keeps the same model. Existing native users can retain their index.
+Windows now skips redundant folder notifications after a file changes. RC4 groups writes during first imports and short document indexing. Text indexing uses less peak memory and keeps the same model. Existing native users can retain their index.
 
 ## Choose a download
 
 | Platform | Archive | Size |
 | --- | --- | ---: |
-| Windows x64 | `ShayFind-native-windows-x86_64.zip` | 36.08 MB |
-| macOS 14 or later on Apple Silicon | `ShayFind-native-macos-arm64.zip` | 40.01 MB |
+| Windows x64 | `ShayFind-native-windows-x86_64.zip` | 36.09 MB |
+| macOS 14 or later on Apple Silicon | `ShayFind-native-macos-arm64.zip` | 40.02 MB |
 | Linux x86-64, tested on Ubuntu 24.04 | `ShayFind-native-linux-x86_64.tar.gz` | 40.86 MB |
 
-[Build and test run](https://github.com/shaykashif/ShayFind/actions/runs/53038871302) · [Checksums](https://github.com/shaykashif/ShayFind/blob/perf/live-index/search/native-service/reports/rc3/SHA256SUMS.txt) · [Benchmark details](https://github.com/shaykashif/ShayFind/blob/perf/live-index/search/native-service/LIVE-INDEX.md)
+[Build and test run](https://github.com/shaykashif/ShayFind/actions/runs/53043097229) · [Checksums](https://github.com/shaykashif/ShayFind/blob/perf/live-index/search/native-service/reports/rc4/SHA256SUMS.txt) · [Benchmark details](https://github.com/shaykashif/ShayFind/blob/perf/live-index/search/native-service/LIVE-INDEX.md)
 
 For an Actions download, sign in to GitHub and choose the artifact called `native-` followed by your platform. Unzip the outer artifact once to get the archive listed above and its checksum. Actions artifacts are temporary.
 
