@@ -1,0 +1,48 @@
+name: Compare Rust filename search with Spotlight
+on:
+  workflow_dispatch:
+  push:
+    branches: [bench/native-lookups]
+    paths:
+      - 'tools/compare_native.py'
+      - 'tools/spotlight.m'
+      - '.github/workflows/spotlight.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: macos-15
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout: tools
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12.5'
+      - name: Build the persistent Apple metadata query helper
+        run: |
+          sw_vers
+          uname -m
+          xcrun clang -fobjc-arc -O2 -framework Foundation -framework CoreServices tools/spotlight.m -o "$RUNNER_TEMP/spotlight"
+      - name: Verify the hosted runner can index the fixture
+        if: runner.environment == 'github-hosted'
+        run: |
+          set -eu
+          if /usr/bin/mdutil -s / 2>&1 | grep -iq 'disabled'; then
+            sudo -n /usr/bin/mdutil -i on /
+          fi
+          /usr/bin/mdutil -s /
+      - name: Compare the published v0.2.0 Beta with Spotlight
+        run: |
+          set -eu
+          archive=ShayFind-native-macos-arm64.zip
+          curl --fail --silent --show-error --location --retry 3 --proto '=https' \
+            "https://github.com/shaykashif/ShayFind/releases/download/v0.2.0-beta/$archive" -o "$RUNNER_TEMP/$archive"
+          python -I -B -u tools/compare_native.py "$RUNNER_TEMP/$archive" spotlight.json --spotlight "$RUNNER_TEMP/spotlight"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: macos-spotlight
+          path: spotlight.json
+          if-no-files-found: error
