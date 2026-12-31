@@ -21,6 +21,19 @@
 
 ## How fast?
 
+### ⚡ Warm filename lookups
+
+The Rust beta was **12.7× faster than Windows Search** and **6.1× faster than Spotlight** at the median. We timed each search from sending a prefix like `quartz0317` to receiving the matching filename.
+
+| Platform | ShayFind median | System search median | Speedup |
+| --- | ---: | ---: | ---: |
+| Windows 11 | **1.16 ms** | Windows Search · 14.82 ms | **12.7×** |
+| macOS on Apple Silicon | **0.37 ms** | Spotlight · 2.28 ms | **6.1×** |
+
+Every provider found the right file on **1,200 of 1,200** timed requests per platform. We repeated 200 prefixes across six passes over 500 synthetic files. The Mac test used [Spotlight, the search service behind Finder](https://developer.apple.com/library/archive/documentation/Carbon/Conceptual/MetadataIntro/Concepts/HowDoesItWork.html). Timings exclude indexing, AI search and time to display results in any app. [See the methodology and raw timings](docs/performance.md).
+
+### Indexing and search accuracy
+
 ⚡ **New notes were searchable in 0.62–0.81 seconds** with 100,000 filenames already indexed. Across eight Windows tests on clean GitHub runners, we timed each small text file from saving it until a content search returned it first.
 
 | Windows benchmark | v0.2.0 RC1 | v0.2.0 Beta |
@@ -33,8 +46,6 @@
 The filename tests used empty files and ran in both orders. Other rows show medians of five runs per build. Peak memory fell **35%**. Mean indexing time for the larger text test was nearly unchanged at 91.75 s for RC1 and 92.05 s for the beta. On a separate Windows library with 100,000 files and 2,000 indexed passages, three new notes took **0.64–0.83 seconds**.
 
 On Windows, macOS and Linux, the beta ranked the right file first on **98 of 120** frozen development queries and in the top five on **114 of 120**. [See measurements for all three platforms](docs/v0.2.0-benchmarks.md).
-
-**Earlier Python benchmark · about 15× faster than Windows Search.** The in-process ShayFind engine took 0.76 ms at the median versus 11.22 ms for Windows Search via OLE DB. The [Windows 11 comparison](docs/performance.md) covered 200 warm filename lookups over 500 files and excluded indexing and UI time.
 
 ## Install the beta
 
