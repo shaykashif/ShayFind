@@ -6,8 +6,6 @@
 
 ![Windows demo of searching for a cabin by the lake, finding Cedar Cove.pdf and looking up Friday's 4 pm check-in on page two](docs/shayfind.gif)
 
-*Windows demo with fictional files and scripted results. Click the little face in the app to go home.*
-
 ## What do you remember?
 
 | You remember… | Try this |
@@ -21,9 +19,14 @@
 
 ## How fast?
 
-In a 500-file test, ShayFind’s filename engine took **0.76 ms** for the median lookup. Windows Search took **11.22 ms** using its indexed prefix query. That’s about 10.5 ms saved per lookup on this machine.
+**200 filename searches · 500 indexed files · Windows 11**
 
-We checked 200 unique queries after warmup. These timings compare an in-process search with the Windows Search service over OLE DB. They exclude the UI and indexing. We haven’t timed File Explorer or Finder end to end. [See p95, limitations and the test script](docs/performance.md).
+| Filename search | Median time |
+| --- | ---: |
+| **ShayFind** (in-process) | **0.76 ms** |
+| Windows Search (via OLE DB) | 11.22 ms |
+
+We timed warm lookups only. Indexing and UI time are excluded. [See how we tested](docs/performance.md).
 
 ## Install the beta
 
