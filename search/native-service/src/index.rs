@@ -23,7 +23,7 @@ pub fn roots(db: &Connection) -> Result<Vec<(i64, PathBuf)>> {
 
 type Record = (PathBuf, i64, i64);
 
-fn register(db: &mut Connection, fid: i64, batch: &mut Vec<Record>) -> Result<()> {
+fn register(db: &mut Connection, fid: i64, batch: &mut Vec<Record>, fresh: bool) -> Result<()> {
     let tx = db.transaction()?;
     {
         let mut seen = tx.prepare_cached("INSERT INTO scanned(path) VALUES (?)")?;
@@ -35,9 +35,11 @@ fn register(db: &mut Connection, fid: i64, batch: &mut Vec<Record>) -> Result<()
         let mut same=tx.prepare_cached("SELECT EXISTS(SELECT 1 FROM files WHERE folder=? AND path=? AND size=? AND modified=? AND ready=1)")?;
         for (p, size, time) in batch.drain(..) {
             let path = p.to_str().context("invalid filename")?;
-            seen.execute([path])?;
-            if same.query_row(params![fid, path, size, time], |r| r.get::<_, bool>(0))? {
-                continue;
+            if !fresh {
+                seen.execute([path])?;
+                if same.query_row(params![fid, path, size, time], |r| r.get::<_, bool>(0))? {
+                    continue;
+                }
             }
             let name = p
                 .file_name()
@@ -75,24 +77,43 @@ fn scan(db: &mut Connection, fid: i64, root: &Path, subtree: bool) -> Result<()>
     if !subtree {
         db.execute_batch("DELETE FROM scanned;")?;
     }
-    let mut rows = Vec::with_capacity(200);
+    // A previously empty root has no stale rows to reconcile. The worker
+    // owns registration and the full scan processes all pending rows, so
+    // there is no reason to copy every new path into the temporary tree.
+    // A retry after an interrupted import will see rows and reconcile them.
+    let fresh = !subtree
+        && !db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM files WHERE folder=?)",
+            [fid],
+            |row| row.get::<_, bool>(0),
+        )?;
+    // Make the first names available promptly, then amortize encrypted
+    // page writes and FTS segment merges. Bound both path bytes and count.
+    let mut limit = 200;
+    let mut path_bytes = 0;
+    let mut rows = Vec::with_capacity(limit);
     walker::visit(root, |path, size, modified| {
+        path_bytes += path.as_os_str().len();
         rows.push((
             path,
             size.try_into().map_err(io::Error::other)?,
             modified.try_into().map_err(io::Error::other)?,
         ));
-        if rows.len() == 200 {
-            register(db, fid, &mut rows).map_err(io::Error::other)?
+        if rows.len() == limit || path_bytes >= 1024 * 1024 {
+            register(db, fid, &mut rows, fresh).map_err(io::Error::other)?;
+            path_bytes = 0;
+            if fresh {
+                limit = 2048;
+            }
         }
         Ok(())
     })?;
     if !rows.is_empty() {
-        register(db, fid, &mut rows)?
+        register(db, fid, &mut rows, fresh)?
     }
     if subtree {
         prune_subtree(db, fid, root)?;
-    } else {
+    } else if !fresh {
         db.execute("DELETE FROM files WHERE folder=? AND NOT EXISTS(SELECT 1 FROM scanned WHERE scanned.path=files.path)",[fid])?;
     }
     Ok(())
@@ -725,7 +746,7 @@ pub fn run(home: &Path, app: &Path, changes: &[PathBuf]) -> Result<u8> {
             }
         }
         for (id, record) in updates.files {
-            register(&mut db, id, &mut vec![record])?;
+            register(&mut db, id, &mut vec![record], false)?;
         }
     } else {
         for (id, root) in roots {
@@ -831,6 +852,43 @@ pub fn run(home: &Path, app: &Path, changes: &[PathBuf]) -> Result<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_an_empty_root_skips_reconciliation() -> Result<()> {
+        let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+            .context("test home")?;
+        let temp = tempfile::Builder::new()
+            .prefix("ShayFind scan ")
+            .tempdir_in(home)?;
+        let folder = walker::safe_root(temp.path()).context("test folder")?;
+        let first = folder.join("first.dat");
+        let second = folder.join("second.dat");
+        std::fs::write(&first, b"one")?;
+        std::fs::write(&second, b"two")?;
+        let mut db = Connection::open_in_memory()?;
+        db.execute_batch(
+            "CREATE TABLE files(id INTEGER PRIMARY KEY, folder INTEGER, path TEXT UNIQUE,
+                size INTEGER, modified INTEGER, name TEXT, folded TEXT, ext TEXT,
+                kind TEXT, family TEXT, ready INTEGER, digest BLOB);
+             CREATE TEMP TABLE scanned(path TEXT PRIMARY KEY) WITHOUT ROWID;",
+        )?;
+        let counts = |db: &Connection| {
+            db.query_row(
+                "SELECT (SELECT COUNT(*) FROM files), COUNT(*) FROM scanned",
+                [],
+                |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)),
+            )
+        };
+        scan(&mut db, 1, &folder, false)?;
+        assert_eq!(counts(&db)?, (2, 0));
+        std::fs::remove_file(first)?;
+        scan(&mut db, 1, &folder, false)?;
+        assert_eq!(counts(&db)?, (1, 1));
+        db.execute_batch("DELETE FROM files; DELETE FROM scanned;")?;
+        scan(&mut db, 1, &folder, true)?;
+        assert_eq!(counts(&db)?, (1, 1));
+        Ok(())
+    }
+
     #[test]
     fn nested_changes_are_visited_once() {
         let mut plan = Updates::default();

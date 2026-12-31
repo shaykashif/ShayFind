@@ -173,7 +173,7 @@ def check_updates(app, root, key):
         verify_survivors()
 
 
-def benchmark(candidate, prior, root, count):
+def benchmark(candidate, prior, root, count, *, candidate_first=False):
     """Compare previous and current services on identical throwaway files."""
     if count < 101:
         raise ValueError("Use at least 101 files for distinct probes")
@@ -187,7 +187,11 @@ def benchmark(candidate, prior, root, count):
     report = {"platform": platform.system(), "arch": platform.machine(),
               "name_only_files": count, "folders": 100, "poll_ms": 50}
     key = secrets.token_bytes(32)
-    for label, app in (("prior", prior), ("native", candidate)):
+    versions = [("prior", prior), ("native", candidate)]
+    if candidate_first:
+        versions.reverse()
+    report["order"] = [label for label, _ in versions]
+    for label, app in versions:
         report[label] = measure(app, root / label, folder, count, key, candidate=label == "native")
         print(label, report[label], flush=True)
     if report["prior"]["service_sha256"] == report["native"]["service_sha256"]:
@@ -206,10 +210,11 @@ def main():
     parser.add_argument("--count", type=int,
                         default=100_000 if os.environ.get("GITHUB_ACTIONS") == "true" else 400)
     parser.add_argument("--work", type=Path, default=Path.home())
+    parser.add_argument("--candidate-first", action="store_true")
     args = parser.parse_args()
     with TemporaryDirectory(dir=args.work.resolve(), prefix="Filename test ") as work:
         report = benchmark(args.candidate.resolve(strict=True), args.prior.resolve(strict=True),
-                           Path(work), args.count)
+                           Path(work), args.count, candidate_first=args.candidate_first)
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf8")
 

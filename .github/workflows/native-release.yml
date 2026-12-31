@@ -337,6 +337,10 @@ jobs:
     needs: windows
     runs-on: windows-2025
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        report: [scale-windows-x86_64, reverse-windows-x86_64]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -366,11 +370,13 @@ jobs:
           $out="$env:RUNNER_TEMP/out"
           ./search/native-service/windows/smoke.ps1 -Output "$out"
           $env:SHAYFIND_METRICS='1'
-          python -B -u search/native-service/posix/scale.py "$out/clean/ShayFind" control/ShayFind scale.json
+          $options = @()
+          if ('${{ matrix.report }}' -eq 'reverse-windows-x86_64') { $options += '--candidate-first' }
+          python -B -u search/native-service/posix/scale.py "$out/clean/ShayFind" control/ShayFind scale.json @options
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: scale-windows-x86_64
+          name: ${{ matrix.report }}
           path: scale.json
           if-no-files-found: error
       - name: Require live content search in under five seconds
