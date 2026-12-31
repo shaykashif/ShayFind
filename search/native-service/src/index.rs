@@ -125,6 +125,7 @@ struct Item {
     path: PathBuf,
     size: i64,
     time: i64,
+    indexed: bool,
 }
 
 pub fn text_model(db: &Connection, home: &Path, app: &Path) -> Result<Option<PathBuf>> {
@@ -163,7 +164,7 @@ type Vectors = Vec<Vec<f32>>;
 
 struct Job<'a> {
     input: &'a [String],
-    output: Result<Vectors>,
+    output: Option<Result<Vectors>>,
 }
 
 fn jobs<'a>(files: impl Iterator<Item = &'a [String]>) -> Vec<Job<'a>> {
@@ -173,22 +174,71 @@ fn jobs<'a>(files: impl Iterator<Item = &'a [String]>) -> Vec<Job<'a>> {
         .flat_map(|file| file.chunks(BATCH_SIZE))
         .map(|input| Job {
             input,
-            output: Ok(Vec::new()),
+            output: None,
         })
         .collect()
 }
 
-fn process(encoder: &mut Encoder, work: &mut [Job]) {
+// Paths are immutable for a file ID. A rename gets a new ID, and a
+// language switch clears text vectors before starting the next worker.
+// Reuse only identical, ordered, whole batches. Recompute the tail even
+// if the new shorter tail happens to be a prefix of the old one.
+fn reuse(
+    db: &Connection,
+    id: i64,
+    parts: &[crate::media::Part],
+    batches: &mut [Job],
+) -> Result<()> {
+    if parts.iter().any(|p| p.text.trim().is_empty()) {
+        return Ok(());
+    }
+    let mut st = db.prepare_cached(
+        "SELECT p.body,v.vec FROM parts p LEFT JOIN vectors v
+         ON v.part=p.id AND v.space='text' WHERE p.file=? ORDER BY p.id",
+    )?;
+    let mut old = st.query([id])?;
+    for (chunk, job) in parts.chunks_exact(BATCH_SIZE).zip(batches) {
+        let mut found = Vec::with_capacity(BATCH_SIZE);
+        for (i, part) in chunk.iter().enumerate() {
+            let Some(row) = old.next()? else {
+                return Ok(());
+            };
+            let body = row.get_ref(0)?.as_str()?;
+            if body.trim().is_empty() {
+                return Ok(());
+            }
+            if found.len() != i || body != part.text {
+                continue;
+            }
+            let Ok(blob) = row.get_ref(1)?.as_blob() else {
+                continue;
+            };
+            if let Ok(v) = crate::neighbors::decode(blob, shay_embedding::WIDTH) {
+                if v.iter().all(|v| v.is_finite()) {
+                    found.push(v);
+                }
+            }
+        }
+        if found.len() == BATCH_SIZE {
+            job.output = Some(Ok(found));
+        }
+    }
+    Ok(())
+}
+
+fn process(encoder: &mut Encoder, work: &mut [&mut Job]) {
     for job in work {
-        job.output = encoder.embed(job.input).and_then(|v| {
+        job.output = Some(encoder.embed(job.input).and_then(|v| {
             ensure!(v.len() == job.input.len(), "missing embeddings");
             Ok(v)
-        });
+        }));
     }
 }
 
 impl Indexer<'_> {
     fn encode(&mut self, work: &mut [Job]) -> Result<()> {
+        let mut pending: Vec<_> = work.iter_mut().filter(|job| job.output.is_none()).collect();
+        let work = pending.as_mut_slice();
         if work.is_empty() {
             return Ok(());
         }
@@ -212,25 +262,16 @@ impl Indexer<'_> {
             }
             if let Some(helper) = &mut self.helper {
                 let (left, right) = work.split_at_mut(work.len().div_ceil(2));
-                std::thread::scope(|scope| {
+                let complete = std::thread::scope(|scope| {
                     let spawned =
                         std::thread::Builder::new().spawn_scoped(scope, || process(helper, right));
                     process(primary, left);
-                    if let Ok(handle) = spawned {
-                        handle
-                            .join()
-                            .map_err(|_| anyhow::anyhow!("index encoder failed"))?;
-                    } else {
-                        return Ok(false);
-                    }
-                    Ok::<_, anyhow::Error>(true)
-                })
-                .and_then(|done| {
-                    if !done {
-                        process(primary, right);
-                    }
-                    Ok(())
-                })?;
+                    spawned.is_ok_and(|handle| handle.join().is_ok())
+                });
+                if !complete {
+                    self.parallel = false;
+                    process(primary, right);
+                }
                 return Ok(());
             }
         }
@@ -248,29 +289,45 @@ impl Indexer<'_> {
             return Ok(());
         }
         let mut batches = jobs(queue.iter().map(|file| file.inputs.as_slice()));
+        let mut offset = 0;
+        for file in queue.iter() {
+            let count = file.inputs.len().div_ceil(BATCH_SIZE);
+            if file.row.indexed && file.inputs.len() >= BATCH_SIZE && names::plain(&file.row.path) {
+                reuse(
+                    db,
+                    file.row.id,
+                    &file.parts,
+                    &mut batches[offset..offset + count],
+                )?;
+            }
+            offset += count;
+        }
         // If the runtime cannot load, leave each failed file eligible for retry.
         let init = self.encode(&mut batches);
-        let mut outputs = batches.into_iter().map(|b| b.output);
+        let mut outputs = batches.into_iter().map(|b| {
+            b.output.unwrap_or_else(|| {
+                Err(anyhow::anyhow!(
+                    "index encoder unavailable: {:?}",
+                    init.as_ref().err()
+                ))
+            })
+        });
         let results: Vec<Result<Vectors>> = queue
             .iter()
             .map(|file| {
-                let mut vectors = Vec::with_capacity(file.inputs.len());
-                let mut status = Ok(());
-                for batch in outputs
+                let chunks = outputs
                     .by_ref()
                     .take(file.inputs.len().div_ceil(BATCH_SIZE))
-                {
-                    match batch {
-                        Ok(v) => vectors.extend(v),
-                        Err(e) => status = Err(e),
-                    }
+                    .collect::<Vec<_>>();
+                let mut vectors = Vec::with_capacity(file.inputs.len());
+                for chunk in chunks {
+                    vectors.extend(chunk?);
                 }
-                if !file.inputs.is_empty() {
-                    if let Err(e) = &init {
-                        return Err(anyhow::anyhow!("{e:#}"));
-                    }
-                }
-                status.map(|_| vectors)
+                ensure!(
+                    vectors.len() == file.inputs.len(),
+                    "incomplete document embeddings"
+                );
+                Ok(vectors)
             })
             .collect();
         for (file, result) in queue.drain(..).zip(results) {
@@ -319,7 +376,7 @@ impl Indexer<'_> {
         self.encode(&mut batches)?;
         let mut embeddings = Vec::with_capacity(texts.len());
         for batch in batches {
-            embeddings.extend(batch.output?);
+            embeddings.extend(batch.output.context("missing model output")??);
         }
         ensure!(unchanged(&row.path, row.size, row.time), "file changed");
         let tx = db.transaction()?;
@@ -547,7 +604,7 @@ pub fn run(home: &Path, app: &Path) -> Result<u8> {
     loop {
         let batch = {
             let mut st = db.prepare_cached(
-                "SELECT id,path,size,modified,kind,ready FROM files
+                "SELECT id,path,size,modified,kind,ready,digest IS NOT NULL FROM files
                 WHERE ready<>1 AND folder NOT IN (SELECT id FROM offline)
                 AND (size,id)>(?,?) ORDER BY size,id LIMIT 256",
             )?;
@@ -558,6 +615,7 @@ pub fn run(home: &Path, app: &Path) -> Result<u8> {
                         path: PathBuf::from(r.get::<_, String>(1)?),
                         size: r.get(2)?,
                         time: r.get(3)?,
+                        indexed: r.get(6)?,
                     },
                     r.get::<_, String>(4)?,
                     r.get::<_, i64>(5)?,
@@ -617,5 +675,40 @@ mod tests {
             work.iter().map(|j| j.input[0].as_str()).collect::<Vec<_>>(),
             ["0", "0", "0", "12", "0", "12", "0", "12", "24"]
         );
+    }
+
+    #[test]
+    fn reuse_requires_identical_full_batches_and_complete_vectors() -> Result<()> {
+        let db = Connection::open_in_memory()?;
+        db.execute_batch(
+            "CREATE TABLE parts(id INTEGER PRIMARY KEY, file INTEGER, body TEXT);
+           CREATE TABLE vectors(part INTEGER, space TEXT, vec BLOB);",
+        )?;
+        let mut parts = Vec::new();
+        for id in 1..=49 {
+            let body = format!("passage {id}");
+            db.execute("INSERT INTO parts VALUES(?,1,?)", params![id, body])?;
+            db.execute(
+                "INSERT INTO vectors VALUES(?,'text',?)",
+                params![id, bytes(vec![id as f32; shay_embedding::WIDTH])],
+            )?;
+            parts.push(crate::media::Part::text(body));
+        }
+        parts[5].text = "new passage".into();
+        db.execute("DELETE FROM vectors WHERE part=27", [])?;
+        db.execute("UPDATE vectors SET vec=x'00' WHERE part=45", [])?;
+        let inputs = vec![String::new(); parts.len()];
+        let mut batch = jobs(std::iter::once(inputs.as_slice()));
+        reuse(&db, 1, &parts, &mut batch)?;
+        assert_eq!(
+            batch.iter().map(|j| j.output.is_some()).collect::<Vec<_>>(),
+            [false, true, false, false, false]
+        );
+        let vectors = batch[1].output.as_ref().unwrap().as_ref().unwrap();
+        assert_eq!(vectors[11][0], 24.0);
+        let mut shortened = jobs(std::iter::once(&inputs[..23]));
+        reuse(&db, 1, &parts[..23], &mut shortened)?;
+        assert!(shortened.iter().all(|j| j.output.is_none()));
+        Ok(())
     }
 }

@@ -14,8 +14,8 @@ Search, indexing and document extraction
 - PDFium and its dependencies are covered in licenses/pdfium on Windows
   and licenses/pypdfium2 on macOS and Linux.
   This software is based in part on the work of the Independent JPEG Group.
-  Portions of this software are copyright (c) The FreeType Project
-  (https://freetype.org/). All rights reserved.
+  This software is based in part on the work of the FreeType Team
+  (https://freetype.org/).
 - The recordings adapter uses OpenNMT/CTranslate2 headers. See
   licenses/ctranslate2.txt. OPTIONAL-MODELS.txt describes separate downloads.
 

@@ -7,7 +7,6 @@ import json
 import os
 from pathlib import Path
 import secrets
-import select
 import struct
 import subprocess
 import sys
@@ -59,28 +58,13 @@ def solid_png(color):
             chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b""))
 
 
-def search(child, folder, secret):
+def search(request, folder):
     for number, rgb in enumerate(((0, 0, 255), (255, 0, 0), (255, 255, 255))):
         (folder / f"frame{number}.png").write_bytes(solid_png(rgb))
     (folder / "info.txt").write_text(
         "El faro verde junto al puerto ofrece una vista del mar y los barcos de pesca.", encoding="utf-8")
     (folder / "travel.txt").write_text(
         "The cabin sits near a spruce tree and has a wood stove for freezing winters.", encoding="utf-8")
-
-    child.stdin.write(struct.pack("<I", len(secret)) + secret)
-    seq = 0
-
-    def request(op, **args):
-        nonlocal seq
-        seq += 1
-        child.stdin.write(json.dumps(dict(op=op, id=seq, **args)).encode() + b"\n")
-        child.stdin.flush()
-        require(select.select([child.stdout], [], [], 90)[0], f"{op} timeout")
-        line = child.stdout.readline()
-        require(line, f"Service exited during {op}")
-        reply = json.loads(line)
-        require(reply.get("id") == seq and reply.get("ok"), reply.get("error", f"{op} failed"))
-        return reply
 
     def wait_idle(state, model):
         deadline = time.monotonic() + 120
@@ -108,10 +92,13 @@ def search(child, folder, secret):
 
 
 def main(app, home):
-    service = app.resolve(strict=True) / "ShayFindService"
+    service = app.resolve(strict=True) / ("ShayFindService.exe" if os.name == "nt" else "ShayFindService")
     require(not home.exists() and not home.is_symlink(), "Use a new disposable profile")
     home = home.resolve()
     env = dict(HOME=str(home.parent), PATH="/nonexistent", SHAYFIND_TEST_HOME=str(home))
+    if os.name == "nt":
+        env.update({k: os.environ[k] for k in ("SystemRoot", "USERPROFILE", "LOCALAPPDATA", "TEMP", "TMP")})
+        env["PATH"] = ""
     require(not setup(service, env, "list") and not home.exists(), "Listing changed the profile")
     setup(service, env, "photos", cancel=True)
     require(not any(p.is_file() for p in home.rglob("*")), "Cancelled setup left files behind")
@@ -140,16 +127,8 @@ def main(app, home):
             call("remove", path=str(folder))
             print("PASS Assistant selected the original sentence", flush=True)
     with tempfile.TemporaryDirectory(prefix="ShayFind-Examples-", dir=Path.home().resolve()) as folder:
-        with subprocess.Popen(
-            [service, "--unlock"], env=env, cwd=service.parent, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-        ) as child:
-            try:
-                search(child, Path(folder), secret)
-                child.stdin.close()
-                require(child.wait(timeout=20) == 0, "Service did not exit cleanly")
-            finally:
-                if child.poll() is None:
-                    child.kill()
+        with open_service(service, env, secret) as call:
+            search(call, Path(folder))
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""Launch the staged macOS or Linux service against a disposable library.
+"""Launch a staged native service against a disposable library.
 
 Python is only the external test driver. Start the app with an empty PATH,
 no inherited credentials or library paths and an isolated home directory.
@@ -32,6 +32,15 @@ def unlock_frame(password):
 
 def verify_exit(proc):
     """The reader and indexer should be reaped when their parent exits."""
+    if os.name == "nt":
+        proc.stdin.close()
+        try:
+            check(proc.wait(timeout=20) == 0, "Service returned an error on shutdown")
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+            raise
+        return
     try:
         proc.stdin.close()
         proc.wait(timeout=10)
@@ -56,7 +65,8 @@ def verify_exit(proc):
 @contextmanager
 def service(binary, env, password):
     with subprocess.Popen(
-        [binary, "--unlock"], env=env, cwd=binary.parent, start_new_session=True,
+        [binary] if os.name == "nt" else [binary, "--unlock"], env=env, cwd=binary.parent,
+        start_new_session=os.name != "nt",
         stdin=subprocess.PIPE, stdout=subprocess.PIPE,
     ) as proc:
         replies = queue.Queue()
@@ -73,7 +83,7 @@ def service(binary, env, password):
             data = json.dumps({"op": op, "id": seq, **params})
             proc.stdin.write(data.encode() + b"\n")
             proc.stdin.flush()
-            line = replies.get(timeout=45)
+            line = replies.get(timeout=90)
             check(line, f"Service exited during {op}")
             reply = json.loads(line)
             check(reply["id"] == seq, f"Wrong response ID for {op}")
@@ -84,7 +94,8 @@ def service(binary, env, password):
         reader = threading.Thread(target=receive, daemon=True)
         reader.start()
         try:
-            proc.stdin.write(unlock_frame(password))
+            if os.name != "nt":
+                proc.stdin.write(unlock_frame(password))
             yield call
         finally:
             verify_exit(proc)

@@ -49,7 +49,13 @@ def collect(resources: Path, *, desktop=False):
     shutil.copyfile(HERE / "NATIVE-NOTICES.txt", resources / "THIRD-PARTY-NOTICES.txt")
     shutil.copyfile(HERE / "OPTIONAL-MODELS.txt", resources / "OPTIONAL-MODELS.txt")
     shutil.copyfile(HERE / "notices/mini.txt", resources / "licenses/mini.txt")
-    host = re.search(r"host: (.*)", subprocess.check_output(["rustc", "-vV"], text=True)).group(1)
+    compiler = subprocess.check_output(["rustc", "-vV"], text=True)
+    host = re.search(r"host: (.*)", compiler).group(1)
+    revision = re.search(r"commit-hash: (.*)", compiler).group(1)
+    sysroot = Path(subprocess.check_output(["rustc", "--print", "sysroot"], text=True).strip())
+    copyright_file = sysroot / "share/doc/rust/COPYRIGHT-library.html"
+    if copyright_file.is_file():
+        shutil.copyfile(copyright_file, output / copyright_file.name)
     projects = [HERE, HERE / "desktop"] if desktop else [HERE]
     index = {}
     for project in projects:
@@ -69,10 +75,14 @@ def collect(resources: Path, *, desktop=False):
                 path = output / key / file.relative_to(root)
                 path.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(file, path)
-            for file in SUPPLEMENTS.get(name, ()):
+            extra = SUPPLEMENTS.get(name, ())
+            if name.startswith("objc2-") or name in {"block2", "objc-sys"}:
+                extra = ("objc2-MIT.txt",)
+            for file in extra:
                 (output / key).mkdir(exist_ok=True)
                 shutil.copyfile(HERE / "notices" / file, output / key / file)
     (output / "components.txt").write_text(
         f"Cargo packages for {host}, including build and development dependencies.\n"
+        f"Rust standard library source at https://github.com/rust-lang/rust/tree/{revision}/library\n"
         "Package, declared license and exact upstream source archive\n\n"
         + "\n".join(sorted(index.values())) + "\n", encoding="utf-8")

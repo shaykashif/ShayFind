@@ -45,13 +45,22 @@ def runtime(app, resources, package, library):
     if hashlib.sha256(data).hexdigest() != sha:
         raise ValueError("Unexpected runtime digest")
     with zipfile.ZipFile(io.BytesIO(data)) as wheel:
+        required = {
+            "onnxruntime": {"LICENSE", "ThirdPartyNotices.txt"},
+            "pypdfium2": {"pdfium.txt", "freetype.txt", "libjpeg_turbo.ijg"},
+        }[package]
         found = []
         for name in wheel.namelist():
             file = Path(name).name
             if file.startswith(library) and SUFFIX in file and "providers" not in file:
                 found.append(name)
             if not name.endswith("/") and ("license" in name.lower() or "notice" in name.lower()):
+                if Path(name).is_absolute() or ".." in Path(name).parts:
+                    raise ValueError("Invalid notice path")
                 write(resources / "licenses" / package / name, wheel.read(name))
+                required.discard(file)
+        if required:
+            raise ValueError(f"Missing {package} notices: {sorted(required)}")
         (name,) = found
         write(app / (library + SUFFIX), wheel.read(name))
 

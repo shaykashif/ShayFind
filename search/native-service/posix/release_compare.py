@@ -61,54 +61,95 @@ def notes(folder):
     return files
 
 
-def short_workload(versions, key, root, report):
+def note_stages(folder):
+    files = notes(folder)
+    yield "fresh", files, len(files), "blue gate"
+    # Change the same data once while all services are stopped.
+    for path in files[::8]:
+        with path.open("a", encoding="utf8", newline="\n") as stream:
+            stream.write("Inspection postponed due to rain.\n")
+    files[1] = files[1].rename(files[1].with_name("Revised route.md"))
+    files.pop().unlink()
+    yield "edits", files, len(files), "inspection postponed due to rain"
+
+
+def journal_stages(folder):
+    """Check reuse of full batches and invalidation of partial batches."""
+    file = folder / "Journal.md"
+
+    def entry(i):
+        return (f"# Visit {i}\nThe team walked the east trail to check the water level at marker {i}. "
+                f"Readings varied between {17 + i} and {27 + i} centimeters during the week. "
+                "Several timber steps need repairs after last month's storm. "
+                "We will return next Tuesday to photograph the trail and collect samples.\n")
+
+    def save(entries):
+        file.write_text("".join(entries), encoding="utf8", newline="\n")
+        return [file], len(entries), "water level at the east trail"
+
+    entries = [entry(i) for i in range(113)]
+    yield "fresh", *save(entries)
+    # The last five passages now share a 12-passage batch with new text.
+    entries.extend(entry(i) for i in range(113, 122))
+    yield "append", *save(entries)
+    entries[2] = entries[2].replace(
+        "Several timber steps need repairs after last month's storm.",
+        "A beekeeper has reported a swarm near the shelter. Avoid the slope below the shelter "
+        "and use the marked diversion until a ranger reopens the path.")
+    yield "early_edit", *save(entries)
+    # The retained final passage no longer has its eleven batch neighbors.
+    yield "shorten", *save(entries[:85])
+
+
+def measure_stage(name, app, home, key, folder, phase, files, passages, query):
+    expected = {str(p) for p in files}
+    home.mkdir(mode=0o700, exist_ok=phase != "fresh")
+    stats = {}
+    start = perf_counter()
+    with service(app, name != "beta", home, key, stats) as (call, state):
+        if phase == "fresh":
+            start = perf_counter()
+            state = call("add", path=str(folder))
+        # Edit timings include process startup and the automatic rescan.
+        state = idle(call, state)
+        stats["index_ms" if phase == "fresh" else "restart_through_idle_ms"] = elapsed(start)
+        stats.update(files=state["files"], passages=state["passages"])
+        if (state["files"], state["passages"]) != (len(files), passages):
+            raise ValueError(f"Incomplete generated index, {phase} {name}")
+        if phase == "edits":
+            rows = call("names", query="revised route")["results"]
+            if not rows or rows[0]["path"] != str(files[1]):
+                raise ValueError("Renamed file not found")
+        hits = call("search", query=query)["results"]
+        if not hits or hits[0]["path"] not in expected:
+            raise ValueError("Missing search results for generated files")
+    digest, _ = snapshot(home, key, expected, stats)
+    return stats, digest
+
+
+def generated_workloads(versions, key, root, report):
     from privacy import safe_root
 
-    folder = root / "Field reports"
-    folder.mkdir()
-    folder = safe_root(folder)
-    files = notes(folder)
-    results = report["short_files"] = {}
-    for phase in ("fresh", "edits"):
-        if phase == "edits":
-            # Change the same data once while all services are stopped.
-            for path in files[::8]:
-                with path.open("a", encoding="utf8", newline="\n") as stream:
-                    stream.write("Inspection postponed due to rain.\n")
-            files[1] = files[1].rename(files[1].with_name("Revised route.md"))
-            files.pop().unlink()
-        expected = {str(p) for p in files}
-        reference = None
-        trial = results[phase] = {}
-        for name in (reversed(versions) if phase == "fresh" else versions):
-            home = root / (name + "-notes")
-            home.mkdir(mode=0o700, exist_ok=phase == "edits")
-            stats = trial[name] = {}
-            start = perf_counter()
-            with service(versions[name], name != "beta", home, key, stats) as (call, state):
-                if phase == "fresh":
-                    start = perf_counter()
-                    state = call("add", path=str(folder))
-                # The edit timing includes process startup and the automatic rescan.
-                state = idle(call, state)
-                stats["index_ms" if phase == "fresh" else "restart_through_idle_ms"] = elapsed(start)
-                stats.update(files=state["files"], passages=state["passages"])
-                if (state["files"], state["passages"]) != (len(files), len(files)):
-                    raise ValueError(f"Incomplete small-file index, {phase} {name}")
-                if phase == "edits":
-                    rows = call("names", query="revised route")["results"]
-                    if not rows or rows[0]["path"] != str(files[1]):
-                        raise ValueError("Renamed file not found")
-                hits = call("search", query="blue gate")["results"]
-                if not hits or hits[0]["path"] not in expected:
-                    raise ValueError("Missing search results for small files")
-            digest, _ = snapshot(home, key, expected, stats)
-            if reference is None:
-                reference = digest
-            if digest != reference:
-                raise ValueError(f"Short-file records, passages or embeddings differ, {phase} {name}")
-            print("Small files", phase, name, stats, flush=True)
-        trial["identical_index"] = True
+    for label, stages in (("short_files", note_stages), ("journal", journal_stages)):
+        folder = root / label
+        folder.mkdir()
+        folder = safe_root(folder)
+        results = report[label] = {}
+        for i, (phase, files, passages, query) in enumerate(stages(folder)):
+            reference = None
+            trial = results[phase] = {}
+            for name in (reversed(versions) if i % 2 == 0 else versions):
+                home = root / f"{name}-{label}"
+                stats, digest = measure_stage(name, versions[name], home, key, folder,
+                                              phase, files, passages, query)
+                trial[name] = stats
+                if reference is None:
+                    reference = digest
+                if digest != reference:
+                    different = [k for k in digest if digest[k] != reference[k]]
+                    raise ValueError(f"{label} differs, {phase} {name}: {different}")
+                print(label, phase, name, stats, flush=True)
+            trial["identical_index"] = True
 
 
 def run(args, root):
@@ -116,7 +157,7 @@ def run(args, root):
     if args.prior:
         verify_app(args.prior, args.prior_package)
     benchmark(args.app, args.package, args.output, root, prior=args.prior,
-              prior_package=args.prior_package, extra=short_workload)
+              prior_package=args.prior_package, extra=generated_workloads)
 
 
 def main():

@@ -15,7 +15,7 @@ fn generation(db: &Connection) -> Result<i64> {
     Ok(db.query_row("SELECT generation FROM state", [], |r| r.get(0))?)
 }
 
-fn decode(bytes: &[u8], dim: usize) -> Result<Vec<f32>> {
+pub(crate) fn decode(bytes: &[u8], dim: usize) -> Result<Vec<f32>> {
     ensure!(bytes.len() == dim * 4, "vector dimensions changed");
     Ok(bytes
         .chunks_exact(4)
