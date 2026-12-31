@@ -1,0 +1,42 @@
+[
+  {
+    "archive": "ShayFind-native-linux-x86_64.tar.gz",
+    "sha256": "8a4f974a08cc6d87d1414fe7f3c3029ed2cad20b34ce3122f308d4a80aecfab0",
+    "archive_bytes": 40855874,
+    "unpacked_bytes": 87961450,
+    "files": 663,
+    "binaries_checked": 7,
+    "model_sha256": {
+      "model_quantized.onnx": "afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1",
+      "tokenizer.json": "da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0"
+    },
+    "service_sha256": "0916b0e9e9df13fa6208b3c55403aeae27816ac9a0a231a137a5421a8278f9dc"
+  },
+  {
+    "archive": "ShayFind-native-macos-arm64.zip",
+    "sha256": "c5911853c81c8aa9c1887ebc862ceddff9c8d4e5861d549d572b0a31659973f4",
+    "archive_bytes": 40018472,
+    "unpacked_bytes": 87738685,
+    "files": 643,
+    "binaries_checked": 5,
+    "model_sha256": {
+      "tokenizer.json": "da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0",
+      "model_quantized.onnx": "afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1"
+    },
+    "service_sha256": "6410288b36a0ff1427a7db225953c6174f1164b853ba2984c874e6a005afa6c0",
+    "mac_identifier": "com.shaykashif.shayfind.native"
+  },
+  {
+    "archive": "ShayFind-native-windows-x86_64.zip",
+    "sha256": "f9a745b07cc380ce7743674eb9b6bf0353dd4fa4c884044bd7f627570542d7cd",
+    "archive_bytes": 36091616,
+    "unpacked_bytes": 74610519,
+    "files": 467,
+    "binaries_checked": 19,
+    "model_sha256": {
+      "model_quantized.onnx": "afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1",
+      "tokenizer.json": "da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0"
+    },
+    "service_sha256": "7f4ba2da039d2d7c2241086e30551b163826096a4ed3aee32a71ce6110d6087c"
+  }
+]

@@ -1,5 +1,7 @@
 # How fast is a filename lookup?
 
+> This test measured the earlier Python engine. See the [v0.2.0 Beta benchmarks](v0.2.0-benchmarks.md) for the Rust service.
+
 We searched for 200 different filename prefixes in the same folder of 500 synthetic text files on one Windows 11 Home machine (build 26300, Intel Core i9-13900HX). All three paths returned the expected file for all 200 queries.
 
 | Warm filename lookup | Median | 95th percentile |

@@ -1,0 +1,46 @@
+{
+  "platform": "Windows",
+  "arch": "AMD64",
+  "name_only_files": 100000,
+  "folders": 100,
+  "poll_ms": 50,
+  "order": [
+    "prior",
+    "native"
+  ],
+  "prior": {
+    "service_sha256": "2857b21665ce7c3bcc8e73bf5081a61e309a384af73a71ddb8aaeaf7b9a17133",
+    "python_process_observed": false,
+    "service_ready_ms": 98.811,
+    "peak_rss_bytes": 101814272,
+    "index_ms": 340758.995,
+    "files": 100000,
+    "passages": 0,
+    "filename_queries": 101,
+    "first_name_ms": 5.863,
+    "warm_name_median_ms": 0.663,
+    "warm_name_p95_ms": 0.864,
+    "write_to_search_ms": 24373.259,
+    "files_after_watch": 100001,
+    "passages_after_watch": 1
+  },
+  "native": {
+    "service_sha256": "7f4ba2da039d2d7c2241086e30551b163826096a4ed3aee32a71ce6110d6087c",
+    "python_process_observed": false,
+    "service_ready_ms": 77.579,
+    "peak_rss_bytes": 103567360,
+    "index_ms": 137479.143,
+    "files": 100000,
+    "passages": 0,
+    "filename_queries": 101,
+    "first_name_ms": 5.264,
+    "warm_name_median_ms": 0.631,
+    "warm_name_p95_ms": 0.893,
+    "write_to_search_ms": 792.956,
+    "files_after_watch": 100001,
+    "passages_after_watch": 1,
+    "exclusive_profile": true
+  },
+  "live_create_edit_rename_delete_exclusion": true,
+  "populated_subtree_and_prefix_sibling": true
+}

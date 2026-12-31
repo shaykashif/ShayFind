@@ -1,5 +1,7 @@
 # ShayFind 0.2.0-rc.4
 
+> **Archived preview.** For v0.2.0 Beta, use the [installation guide](INSTALL.md) and [published downloads](https://github.com/shaykashif/ShayFind/releases/tag/v0.2.0-beta). The checksums below apply only to RC4.
+
 Search by filename or describe what you remember. Text search works offline as soon as you add a folder and the app indexes it. The desktop packages include the Rust search service, English MiniLM model, PDF reader and local database. No Python installation or first-run runtime download is needed.
 
 **This is an unsigned release candidate.** Windows may show a publisher warning. macOS uses a local ad hoc signature and has no Apple Developer ID signature or notarization. Gatekeeper may block the app. Verify the source and checksum, follow your device policy and leave system protections enabled.
