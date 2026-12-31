@@ -49,3 +49,29 @@ jobs:
           mkdir "$HOME"
           ./ShayFind.command --check
           ./ShayFind.command --check
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /LICENSE
+            runs/ShayFind-Core-macOS-Linux.tar.gz*
+          sparse-checkout-cone-mode: false
+      - name: Verify Linux setup and desktop on a virtual display
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth python3-tk python3-venv xdg-utils
+          cd runs
+          sha256sum -c ShayFind-Core-macOS-Linux.tar.gz.sha256
+          tar -xzf ShayFind-Core-macOS-Linux.tar.gz
+          cmp ../LICENSE ShayFind/LICENSE
+          cd ShayFind
+          export HOME="$RUNNER_TEMP/New user" PATH=/usr/bin:/bin
+          mkdir "$HOME"
+          xvfb-run -a ./ShayFind.sh --check
+          xvfb-run -a ./ShayFind.sh --check
