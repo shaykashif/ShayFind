@@ -41,6 +41,8 @@ def verify(archive, downloads=False):
             bundle.extractall(staging)  # ZipFile checks CRCs while reading.
         original = {f.name: f.read_bytes() for f in (home / "licenses").iterdir() if f.is_file()}
         existing = (home / notices.INDEX).read_bytes()
+        if (home / "LICENSE").read_text("utf8") != (notices.HERE.parents[1] / "LICENSE").read_text("utf8"):
+            raise ValueError("Application license mismatch")
         if (home / "WINDOWS-RUNTIME.txt").read_bytes() != (notices.HERE / "WINDOWS-RUNTIME.txt").read_bytes():
             raise ValueError("Runtime conditions changed")
         if not (home / "OPTIONAL-MODELS.txt").is_file() or notices.write(home).read_bytes() != existing:

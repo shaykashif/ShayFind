@@ -1,0 +1,18 @@
+# Python 3.12 x64 Windows. Runtime only needs local model files.
+av==19.1.0
+defusedxml==0.7.1
+exifread==3.5.1
+faster-whisper==1.2.1
+kaldi-native-fbank==1.24.0
+pillow==13.0.0
+pi-heif==1.4.0
+pypdfium2==5.16.1
+rawpy==0.28.0
+winrt-runtime==4.2.1
+winrt-Windows.Foundation==4!10.0.28000.3231
+winrt-Windows.Foundation.Collections==4!10.0.28000.3231
+winrt-Windows.Globalization==4!10.0.28000.3231
+winrt-Windows.Graphics.Imaging==4!10.0.28000.3231
+winrt-Windows.Media.Ocr==4!10.0.28000.3231
+winrt-Windows.Storage==4!10.0.28000.3231
+winrt-Windows.Storage.Streams==4!10.0.28000.3231

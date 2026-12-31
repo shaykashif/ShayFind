@@ -1,0 +1,13 @@
+/runs/
+/models/
+/runtime/
+/.search-env/
+__pycache__/
+bin/
+obj/
+*.db*
+.env*
+*.p12
+*.pfx
+*.key
+*.p8

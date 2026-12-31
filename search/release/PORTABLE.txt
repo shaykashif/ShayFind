@@ -1,0 +1,50 @@
+ShayFind for macOS and Linux
+
+Extract the whole archive. On Apple Silicon with macOS 14 or newer, open
+ShayFind.command. On a Linux x86-64 desktop with glibc 2.28+, open Terminal
+in the extracted folder and run ./ShayFind.sh. Linux needs curl, tar, system
+CA certificates, X11 or XWayland, Tk's system libraries and xdg-utils.
+Use a supported desktop Linux distribution such as Ubuntu 24.04 or newer.
+On a Mac the launcher is an unsigned shell script. Review the download
+and follow your organization's security policy. There is no signed .app.
+
+The first launch installs verified binary wheels from PyPI. It uses a local
+Python 3.12 with Tk, venv and ensurepip if available. Otherwise it retrieves a
+verified CPython 3.12.16 with Tcl/Tk from GitHub. Allow a few minutes.
+No administrator access is needed. Later launches use the private environment
+offline. Keep the extracted folder intact.
+
+Including the archive, a full first launch downloads about 80 MB on Mac and
+117 MB on Linux. With compatible Python already installed the corresponding
+totals are about 58 MB and 86 MB. Optional models are separate.
+
+Create a passphrase of at least ten characters. You will need it each time
+you start the app. It cannot be recovered. Keep library.salt and catalog.db
+together in the private profile. The source files remain in their original
+locations. Removing a folder removes it from the index only.
+
+  macOS     ~/Library/Application Support/ShayFind
+  Linux     ~/.local/share/ShayFind
+
+Add a folder to begin indexing. Avoid picking your entire home folder.
+On macOS select folders in your home directory and allow access to those
+folders if macOS asks. Mac Library folders and external volumes are excluded.
+
+Type to search, then use the arrow keys and Return to open a match. Choose
+Questions for source passages. Click the portrait or press Escape to return
+Home. Folders manages the index. Use Models for optional features and terms.
+The native title bar and desktop controls differ from the Windows version.
+There is no tray agent, desktop blur or global shortcut on this version.
+
+Text PDFs work out of the box. To read text from scans or photos, install
+Tesseract with the appropriate language data in a supported system location.
+Linux Assistant requires glibc 2.34+, GCC 12+ libstdc++, OpenSSL 3 and libgomp.
+Use a local editor and file manager for formats the desktop cannot open.
+
+Run ./ShayFind.command --check on macOS or ./ShayFind.sh --check on Linux
+from a graphical session to check the installation with temporary test files.
+The initial setup can also run independently with --setup.
+
+See THIRD-PARTY-NOTICES.txt and licenses/ for bundled materials.
+OPTIONAL-MODELS.txt describes the separately downloaded model packs.
+Keep all notices and license files with the app.
