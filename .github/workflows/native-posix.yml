@@ -29,7 +29,8 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        id: rust-cache
         with:
           path: |
             ~/.cargo/registry
@@ -46,6 +47,13 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           path: ${{ runner.temp }}/out/ShayFind-native-*
+      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        if: steps.rust-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            native-target
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
       - name: Test storage, format readers, installer and search
         run: |
           set -euo pipefail
@@ -84,7 +92,7 @@ jobs:
           - {os: ubuntu-24.04, target: linux-x86_64}
           - {os: macos-15, target: macos-arm64}
     steps:
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
         with:
           name: native-${{ matrix.target }}
           path: package
@@ -92,6 +100,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            # Minimal virtual desktop for a hosted server, including XKB.
+            sudo apt-get update -qq
+            sudo apt-get install -y xvfb xauth libgl1-mesa-dri libegl1 libgl1 libxkbcommon-x11-0 libxcb-xkb1
+          fi
           cd package
           shasum -a 256 -c *.sha256
           mkdir "$HOME/New user"
@@ -104,7 +117,8 @@ jobs:
           else
             tar -xzf *.tar.gz -C "$HOME/New user"
             app="$HOME/New user/ShayFind"
-            xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 PATH=/nonexistent "$app/ShayFind" --self-test | grep 'ShayFind desktop ready'
+            xvfb-run -a -e /dev/stderr env LIBGL_ALWAYS_SOFTWARE=1 PATH=/nonexistent "$app/ShayFind" --self-test | tee "$RUNNER_TEMP/launch.log"
+            grep 'ShayFind desktop ready' "$RUNNER_TEMP/launch.log"
           fi
           echo "APP=$app" >> "$GITHUB_ENV"
           if find "$HOME/New user" -type f | grep -Ei '\.(py[co]?|whl|pyd)$|libpython'; then exit 1; fi
@@ -114,7 +128,7 @@ jobs:
           persist-credentials: false
       - name: Verify offline search, passphrase, edits and privacy
         run: python3 -I -B source/search/native-service/posix/smoke.py "$APP"
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12.5"
       - name: Benchmark against v0.1.0 on the development set

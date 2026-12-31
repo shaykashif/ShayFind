@@ -39,7 +39,7 @@ impl Models {
         // the v6 Silero graph expects. The graph itself unrolls the recurrence.
         let frames = x.len() / 512 + 1;
         let mut input = vec![0f32; frames * 576];
-        for (i, row) in input.chunks_exact_mut(576).enumerate() {
+        for (i, row) in input.as_chunks_mut::<576>().0.iter_mut().enumerate() {
             let start = i * 512;
             if i > 0 {
                 row[..64].copy_from_slice(&x[start - 64..start]);

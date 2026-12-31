@@ -133,7 +133,7 @@ impl Whisper {
                 break;
             }
             mel.fill(0.);
-            for (src, dst) in spec.chunks_exact(size).zip(mel.chunks_exact_mut(3000)) {
+            for (src, dst) in spec.chunks_exact(size).zip(mel.as_chunks_mut::<3000>().0) {
                 dst[..len].copy_from_slice(&src[start..start + len]);
             }
             let mut ids = [0u32; 448];

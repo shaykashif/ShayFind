@@ -33,7 +33,9 @@ pub fn ocr(rgb: &[u8], width: u32, height: u32) -> Result<String> {
         return Ok(String::new());
     }
     let gray: Vec<u8> = rgb
-        .chunks_exact(3)
+        .as_chunks::<3>()
+        .0
+        .iter()
         .map(|p| {
             ((19595 * u32::from(p[0]) + 38470 * u32::from(p[1]) + 7471 * u32::from(p[2]) + 32768)
                 >> 16) as u8

@@ -66,11 +66,11 @@ fn decode(bytes: Vec<u8>) -> Result<String> {
         return Ok(String::from_utf8(bytes)?);
     };
     ensure!(data.len().is_multiple_of(2), "Truncated UTF-16 XML");
-    let units = data.chunks_exact(2).map(|pair| {
+    let units = data.as_chunks::<2>().0.iter().map(|&pair| {
         if little {
-            u16::from_le_bytes([pair[0], pair[1]])
+            u16::from_le_bytes(pair)
         } else {
-            u16::from_be_bytes([pair[0], pair[1]])
+            u16::from_be_bytes(pair)
         }
     });
     Ok(char::decode_utf16(units).collect::<Result<String, _>>()?)

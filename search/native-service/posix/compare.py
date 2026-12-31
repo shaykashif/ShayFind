@@ -17,16 +17,16 @@ import sysconfig
 import threading
 
 import psutil
-from stage import ARCHIVE, BETA, PLATFORM, SOURCE, verified_beta
+from stage import ARCHIVE, BETA, MAC, PLATFORM, SOURCE, verified_beta
 
 HERE = Path(__file__).resolve().parent
 DIGEST = "7091e2f4653a63d3f39d7c64ecaf33e5b91d6a3f06fe509fef6c6fbf19604bf3"
 
 
 def fixture(folder):
-    if sys.version_info[:3] != (3, 12, 5):
+    if sys.version_info[:3] != (3, 12, 5) and "SHAY_DEV_STDLIB" not in os.environ:
         raise ValueError("Use CPython 3.12.5")
-    lib = Path(sysconfig.get_path("stdlib"))
+    lib = Path(os.environ.get("SHAY_DEV_STDLIB", sysconfig.get_path("stdlib")))
     modules = (HERE / "corpus.tsv").read_text().splitlines()
     alias = {"token": "CPythonToken", "venv/__init__": "CPythonVenv/__init__"}
     paths, manifest, queries = {}, {}, []
@@ -68,7 +68,11 @@ def service(app, native, home, key, stats):
     env = dict(os.environ, SHAYFIND_TEST_HOME=str(home), PYTHONDONTWRITEBYTECODE="1")
     if native:
         env["PATH"] = "/nonexistent"
-    cmd = [app / "ShayFindService"] if native else [sys.executable, "-I", "-B", app / "search/server.py"]
+    if native:
+        cmd = [app / "ShayFindService"]
+    else:
+        interpreter = app.parent / "MacOS/ShayFindWorker" if MAC else sys.executable
+        cmd = [interpreter, "-I", "-B", "-u", app / "search/server.py"]
     start = perf_counter()
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env, cwd=app) as p:
         stop = threading.Event()
@@ -147,14 +151,33 @@ def benchmark(app, package, output, root):
     with verified_beta() as archive:
         archive.extractall(root, filter="data")
     beta = root / "ShayFind"
+    beta_size = ARCHIVE.stat().st_size
+    beta_digest = BETA
+    if MAC:
+        # Use the published bundle's exact embedded runtime and worker.
+        mac = root / "beta-mac.zip"
+        subprocess.run(["curl", "-fsSL", "--retry", "3", "--proto", "=https",
+                        "https://github.com/shaykashif/ShayFind/releases/download/v0.1.0-beta/ShayFind-macOS-arm64.zip",
+                        "-o", str(mac)], check=True)
+        beta_digest = hashlib.sha256(mac.read_bytes()).hexdigest()
+        if beta_digest != "f59111f9c7b20065247c62d7483c3930fe1ba2102fce35c5183b78291c6886dd":
+            raise ValueError("Unexpected macOS beta")
+        beta_size = mac.stat().st_size
+        subprocess.run(["ditto", "-x", "-k", mac, root], check=True)
+        released = root / "ShayFind.app/Contents/Resources"
+        for f in ["search/file_rank.json", "search/server.py", "models/search/mini/model_quantized.onnx",
+                  "models/search/mini/tokenizer.json"]:
+            if (released / f).read_bytes() != (beta / f).read_bytes():
+                raise ValueError(f"Different beta asset {f}")
+        beta = released
     sys.path.insert(0, str(beta / "search"))
     import catalog
     from unix_local import set_session_key
     folder = root / "Examples"
     expected, questions = fixture(folder)
     key = secrets.token_bytes(32)
-    report = {"platform": PLATFORM, "beta_sha256": BETA, "fixture_sha256": DIGEST,
-              "queries": len(questions), "beta_archive_bytes": ARCHIVE.stat().st_size,
+    report = {"platform": PLATFORM, "beta_sha256": beta_digest, "fixture_sha256": DIGEST,
+              "queries": len(questions), "beta_archive_bytes": beta_size,
               "native_archive_bytes": package.stat().st_size, "native_sha256": hashlib.sha256(package.read_bytes()).hexdigest()}
     versions = {"beta": beta, "native": app}
     hashes, graphs, responses, ranks = {}, {}, {}, {}

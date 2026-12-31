@@ -286,8 +286,8 @@ pub fn windows(
             offset = Some(source.timestamp()?);
         }
         let bytes = carry + read;
-        for raw in block[..bytes].chunks_exact(4) {
-            let v = f32::from_le_bytes(raw.try_into().unwrap());
+        for &raw in block[..bytes].as_chunks::<4>().0 {
+            let v = f32::from_le_bytes(raw);
             samples.push(if v.is_finite() { v.clamp(-1., 1.) } else { 0. });
             if samples.len() == WINDOW {
                 let time = offset.unwrap();
