@@ -83,7 +83,7 @@ fn run() -> Result<u8> {
             input.read_exact(&mut password)?;
             shay_store::unlock(&home, &password)?;
         }
-        Some("--reader" | "--index") | None => shay_store::accept_key(&home)?,
+        Some("--reader" | "--index" | "--updates") | None => shay_store::accept_key(&home)?,
         _ => {}
     }
     match option.as_deref() {
@@ -95,13 +95,22 @@ fn run() -> Result<u8> {
             reader::serve(&app, &home)?;
             Ok(0)
         }
-        Some("--index") => {
+        Some("--index" | "--updates") => {
+            let mut changes = Vec::new();
+            if option.as_deref() == Some("--updates") {
+                use std::io::{BufRead, Read};
+                let mut line = String::new();
+                std::io::stdin().lock().take(4096).read_line(&mut line)?;
+                anyhow::ensure!(line.ends_with('\n'), "missing update frame");
+                changes = serde_json::from_str::<Vec<PathBuf>>(&line)?;
+                anyhow::ensure!(changes.len() <= 64, "too many updates");
+            }
             std::thread::spawn(|| {
                 let mut s = String::new();
                 let _ = std::io::stdin().read_line(&mut s);
                 std::process::exit(1);
             });
-            index::run(&home, &app)
+            index::run(&home, &app, &changes)
         }
         #[cfg(unix)]
         Some("--unlock") => {

@@ -92,6 +92,46 @@ def measure(app, home, folder, count, key, *, candidate):
     return stats
 
 
+def check_updates(app, root, key):
+    """Require creates, edits and reconciliations without a manual rescan."""
+    folder = root / "Live changes"
+    folder.mkdir()
+    home = root / "live"
+    home.mkdir(mode=0o700)
+    with service(app, True, home, key, {}) as (call, _):
+        idle(call, call("add", path=str(folder)))
+
+        def wait_for(count, name=None, body=None):
+            deadline = perf_counter() + 45
+            while perf_counter() < deadline:
+                state = call("status")
+                if not state["busy"] and (state["files"], state["passages"]) == (count, count):
+                    if name is None:
+                        return
+                    hits = call("search", query=body)["results"]
+                    if hits and hits[0]["path"] == str(name) and body in hits[0]["snippet"]:
+                        return
+                sleep(.1)
+            raise AssertionError("Watcher did not reconcile the generated library")
+
+        note = folder / "Résumé.txt"
+        note.write_text("sapphire lake", encoding="utf-8")
+        wait_for(1, note, "sapphire lake")
+        note.write_text("orchard beside the town", encoding="utf-8")
+        wait_for(1, note, "orchard beside the town")
+        (folder / "api_key.txt").write_text("synthetic excluded material", encoding="utf-8")
+        other = folder / "Timetable.txt"
+        other.write_text("early ferry", encoding="utf-8")
+        wait_for(2, other, "early ferry")
+        if call("names", query="api_key")["results"]:
+            raise AssertionError("Excluded name was indexed")
+        new = note.rename(folder / "Revised.txt")
+        wait_for(2, new, "orchard beside the town")
+        new.unlink()
+        other.unlink()
+        wait_for(0)
+
+
 def benchmark(candidate, prior, root, count):
     """Compare previous and current services on identical throwaway files."""
     if count < 101:
@@ -111,6 +151,8 @@ def benchmark(candidate, prior, root, count):
         print(label, report[label], flush=True)
     if report["prior"]["service_sha256"] == report["native"]["service_sha256"]:
         raise AssertionError("The two service executables are identical")
+    check_updates(candidate, root, key)
+    report["live_create_edit_rename_delete_exclusion"] = True
     return report
 
 

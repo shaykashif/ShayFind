@@ -70,7 +70,7 @@ fn register(db: &mut Connection, fid: i64, batch: &mut Vec<Record>) -> Result<()
 fn scan(db: &mut Connection, fid: i64, root: &Path) -> Result<()> {
     // Keep the seen set on this private, memory-only connection. Prune only
     // if the entire tree was readable. Preserve IDs and feedback on edits.
-    db.execute_batch("CREATE TEMP TABLE IF NOT EXISTS scanned(path TEXT PRIMARY KEY) WITHOUT ROWID; DELETE FROM scanned;")?;
+    db.execute_batch("DELETE FROM scanned;")?;
     let mut rows = Vec::with_capacity(200);
     walker::visit(root, |path, size, modified| {
         rows.push((
@@ -97,6 +97,10 @@ fn unchanged(path: &Path, size: i64, time: i64) -> bool {
     let Ok(meta) = path.symlink_metadata() else {
         return false;
     };
+    meta.is_file() && meta.len() == size as u64 && modified_ns(&meta) == i128::from(time)
+}
+
+fn modified_ns(meta: &std::fs::Metadata) -> i128 {
     #[cfg(windows)]
     let modified = {
         use std::os::windows::fs::MetadataExt;
@@ -107,7 +111,7 @@ fn unchanged(path: &Path, size: i64, time: i64) -> bool {
         use std::os::unix::fs::MetadataExt;
         i128::from(meta.mtime()) * 1_000_000_000 + i128::from(meta.mtime_nsec())
     };
-    meta.is_file() && meta.len() == size as u64 && modified == i128::from(time)
+    modified
 }
 
 fn hint(path: &Path) -> &'static str {
@@ -587,7 +591,56 @@ fn failed(db: &mut Connection, row: &Item, preserve: bool, err: anyhow::Error) -
 
 pub const PARTIAL: u8 = 4;
 
-pub fn run(home: &Path, app: &Path) -> Result<u8> {
+// A watcher path is a hint, never a grant of access. Require the normal
+// walker checks and membership in a selected root. Validate the entire set
+// before writing any row. Ambiguous updates fall back to the ordinary scan.
+fn changed_files(roots: &[(i64, PathBuf)], paths: &[PathBuf]) -> Option<Vec<(i64, Record)>> {
+    if paths.is_empty() {
+        return None;
+    }
+    let mut result = Vec::new();
+    for path in paths {
+        let (id, _) = roots
+            .iter()
+            .find(|(_, root)| path.starts_with(root) && path != root)?;
+        if walker::safe_file(path).as_ref() != Some(path) {
+            // Windows may include a directory timestamp with a child event.
+            // Only drop a redundant parent when another event identifies the child.
+            #[cfg(windows)]
+            if paths
+                .iter()
+                .any(|other| other.parent() == Some(path.as_path()))
+                && walker::safe_root(path).as_ref() == Some(path)
+            {
+                continue;
+            }
+            return None;
+        }
+        if !path.is_absolute()
+            || path
+                .components()
+                .any(|part| matches!(part, std::path::Component::ParentDir))
+        {
+            return None;
+        }
+        let meta = path.symlink_metadata().ok()?;
+        if !meta.is_file() {
+            return None;
+        }
+        let modified = modified_ns(&meta);
+        result.push((
+            *id,
+            (
+                path.clone(),
+                meta.len().try_into().ok()?,
+                modified.try_into().ok()?,
+            ),
+        ));
+    }
+    (!result.is_empty()).then_some(result)
+}
+
+pub fn run(home: &Path, app: &Path, changes: &[PathBuf]) -> Result<u8> {
     let mut db = shay_store::connect(home, false)?;
     let mut outcome = 0;
     // The catalog's insert/delete triggers do not cover timestamp-only
@@ -595,16 +648,26 @@ pub fn run(home: &Path, app: &Path) -> Result<u8> {
     db.execute_batch(
         "CREATE INDEX IF NOT EXISTS pending_by_size ON files(size,id) WHERE ready<>1;
         CREATE TEMP TABLE offline(id INTEGER PRIMARY KEY);
+        CREATE TEMP TABLE scanned(path TEXT PRIMARY KEY) WITHOUT ROWID;
         CREATE TEMP TRIGGER changed_time AFTER UPDATE OF modified ON main.files
         WHEN new.modified<>old.modified BEGIN UPDATE state SET revision=revision+1; END;",
     )?;
-    for (id, root) in roots(&db)? {
-        if let Err(err) = scan(&mut db, id, &root) {
-            if std::env::var_os("SHAYFIND_NATIVE_DEBUG").is_some() {
-                eprintln!("scan {id}: {err:#}");
+    let roots = roots(&db)?;
+    let updates = changed_files(&roots, changes);
+    let partial = updates.is_some();
+    if let Some(updates) = updates {
+        for (id, record) in updates {
+            register(&mut db, id, &mut vec![record])?;
+        }
+    } else {
+        for (id, root) in roots {
+            if let Err(err) = scan(&mut db, id, &root) {
+                if std::env::var_os("SHAYFIND_NATIVE_DEBUG").is_some() {
+                    eprintln!("scan {id}: {err:#}");
+                }
+                db.execute("INSERT INTO offline VALUES(?)", [id])?;
+                outcome |= PARTIAL;
             }
-            db.execute("INSERT INTO offline VALUES(?)", [id])?;
-            outcome |= PARTIAL;
         }
     }
     let model = text_model(&db, home, app)?;
@@ -626,9 +689,9 @@ pub fn run(home: &Path, app: &Path) -> Result<u8> {
             let mut st = db.prepare_cached(
                 "SELECT id,path,size,modified,kind,ready,digest IS NOT NULL FROM files
                 WHERE ready<>1 AND folder NOT IN (SELECT id FROM offline)
-                AND (size,id)>(?,?) ORDER BY size,id LIMIT 256",
+                AND (size,id)>(?,?) AND (NOT ? OR path IN (SELECT path FROM scanned)) ORDER BY size,id LIMIT 256",
             )?;
-            st.query_map(params![size, id], |r| {
+            st.query_map(params![size, id, partial], |r| {
                 Ok((
                     Item {
                         id: r.get(0)?,

@@ -7,11 +7,7 @@ use std::{
     io::{self, BufRead, Write},
     path::{Path, PathBuf},
     process::{Child, Stdio},
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-        mpsc,
-    },
+    sync::{Arc, Mutex, mpsc},
     thread,
     time::{Duration, Instant},
 };
@@ -20,6 +16,60 @@ pub fn send(value: Value) {
     let mut out = io::stdout().lock();
     if writeln!(out, "{value}").and_then(|_| out.flush()).is_err() {
         std::process::exit(0)
+    }
+}
+
+/// Coalesce precise events without retaining unbounded lists of names.
+/// Missed events and removals always require a complete reconciliation.
+#[derive(Default)]
+struct Changes {
+    full: bool,
+    paths: Vec<PathBuf>,
+}
+
+impl Changes {
+    fn dirty(&self) -> bool {
+        self.full || !self.paths.is_empty()
+    }
+    fn all(&mut self) {
+        self.paths.clear();
+        self.full = true;
+    }
+    fn record(&mut self, event: notify::Result<notify::Event>) {
+        if self.full {
+            return;
+        }
+        let Ok(event) = event else { return self.all() };
+        if event.need_rescan() {
+            return self.all();
+        }
+        use notify::event::ModifyKind;
+        match event.kind {
+            EventKind::Access(_) => return,
+            EventKind::Create(notify::event::CreateKind::Folder) => return self.all(),
+            EventKind::Create(_) | EventKind::Modify(ModifyKind::Data(_) | ModifyKind::Any)
+                if !event.paths.is_empty() =>
+            {
+                ()
+            }
+            _ => return self.all(),
+        }
+        for path in event.paths {
+            if !self.paths.contains(&path) {
+                if self.paths.len() >= 64 || path.to_str().is_none() {
+                    return self.all();
+                }
+                self.paths.push(path);
+            }
+        }
+    }
+    fn packet(&self) -> Option<Vec<u8>> {
+        if self.full || self.paths.is_empty() {
+            return None;
+        }
+        let mut json = serde_json::to_vec(&self.paths).ok()?;
+        json.push(b'\n');
+        (json.len() <= 4096).then_some(json)
     }
 }
 
@@ -32,7 +82,7 @@ struct Service {
     pending: Option<Instant>,
     next_scan: Instant,
     watcher: Option<RecommendedWatcher>,
-    dirty: Arc<AtomicBool>,
+    changes: Arc<Mutex<Changes>>,
     warning: &'static str,
     packs: Value,
 }
@@ -82,25 +132,17 @@ impl Service {
     }
     fn watch(&mut self) -> Result<()> {
         self.watcher = None;
+        self.changes = Arc::default();
         self.warning = "";
         let roots = index::roots(&self.db)?;
         if roots.is_empty() {
             return Ok(());
         }
         self.pending = Some(Instant::now());
-        let dirty = self.dirty.clone();
+        let changes = self.changes.clone();
+        changes.lock().unwrap().all();
         let mut watcher = RecommendedWatcher::new(
-            move |event: notify::Result<notify::Event>| {
-                if !matches!(
-                    event,
-                    Ok(notify::Event {
-                        kind: EventKind::Access(_),
-                        ..
-                    })
-                ) {
-                    dirty.store(true, Ordering::Release);
-                }
-            },
+            move |event| changes.lock().unwrap().record(event),
             notify::Config::default().with_follow_symlinks(false),
         )?;
         for (_, root) in roots {
@@ -115,9 +157,14 @@ impl Service {
     }
 
     fn start(&mut self) -> Result<()> {
+        let packet = std::mem::take(&mut *self.changes.lock().unwrap()).packet();
         self.worker = Some(
             crate::background(std::env::current_exe()?)
-                .arg("--index")
+                .arg(if packet.is_some() {
+                    "--updates"
+                } else {
+                    "--index"
+                })
                 .env("SHAYFIND_TEST_HOME", &self.home)
                 .stdin(Stdio::piped())
                 .stdout(Stdio::null())
@@ -133,17 +180,28 @@ impl Service {
                 .as_mut()
                 .context("index pipe")?,
         )?;
+        if let Some(bytes) = packet {
+            // File names stay off the command line and out of the environment.
+            self.worker
+                .as_mut()
+                .unwrap()
+                .stdin
+                .as_mut()
+                .context("index pipe")?
+                .write_all(&bytes)?;
+        }
         Ok(())
     }
 
     fn tick(&mut self) -> Result<()> {
         let now = Instant::now();
-        if self.dirty.swap(false, Ordering::AcqRel) && self.pending.is_none() {
+        if self.changes.lock().unwrap().dirty() && self.pending.is_none() {
             self.pending = Some(now + Duration::from_millis(250));
         }
         if now >= self.next_scan {
             self.next_scan = now + PERIOD;
             if !index::roots(&self.db)?.is_empty() {
+                self.changes.lock().unwrap().all();
                 self.pending = Some(now)
             }
         }
@@ -165,7 +223,12 @@ impl Service {
         }
         if self.worker.is_none() && self.pending.is_some_and(|due| now >= due) {
             self.pending = None;
-            self.start()?;
+            if let Err(e) = self.start() {
+                self.stop();
+                self.changes.lock().unwrap().all();
+                self.pending = Some(now + Duration::from_secs(5));
+                return Err(e);
+            }
         }
         Ok(())
     }
@@ -181,7 +244,7 @@ impl Service {
                     Ok((r.get(0)?, r.get(1)?, r.get(2)?))
                 })?;
         let busy =
-            self.worker.is_some() || self.pending.is_some() || self.dirty.load(Ordering::Acquire);
+            self.worker.is_some() || self.pending.is_some() || self.changes.lock().unwrap().dirty();
         let model: String = self
             .db
             .query_row("SELECT model FROM state", [], |r| r.get(0))?;
@@ -295,7 +358,7 @@ pub fn serve(home: PathBuf, app: PathBuf) -> Result<()> {
         pending: None,
         watcher: None,
         next_scan: Instant::now() + PERIOD,
-        dirty: Arc::new(AtomicBool::new(false)),
+        changes: Arc::default(),
         warning: "",
         packs,
     };
@@ -355,5 +418,31 @@ pub fn serve(home: PathBuf, app: PathBuf) -> Result<()> {
         };
         response["id"] = req["id"].clone();
         send(response);
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn watcher_coalesces_names_and_escalates_uncertain_events() {
+        let mut updates = Changes::default();
+        let event = notify::Event::new(EventKind::Create(notify::event::CreateKind::File))
+            .add_path(PathBuf::from("notes.md"));
+        updates.record(Ok(event.clone()));
+        updates.record(Ok(event));
+        assert_eq!(updates.paths.len(), 1);
+        assert!(updates.packet().is_some());
+        updates.record(Ok(notify::Event::new(EventKind::Remove(
+            notify::event::RemoveKind::Any,
+        ))));
+        assert!(updates.full && updates.packet().is_none());
+        let mut many = Changes::default();
+        for i in 0..65 {
+            many.record(Ok(notify::Event::new(EventKind::Create(
+                notify::event::CreateKind::Any,
+            ))
+            .add_path(PathBuf::from(format!("notes{i}")))));
+        }
+        assert!(many.full && many.paths.is_empty());
     }
 }
