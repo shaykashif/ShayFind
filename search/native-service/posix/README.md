@@ -1,4 +1,4 @@
-# ShayFind 0.2.0-rc.3 for macOS and Linux
+# ShayFind 0.2.0-rc.4 for macOS and Linux
 
 This candidate keeps an independent encrypted library. Your beta profile and installed models stay in place. Pick a new passphrase, add selected local folders and allow indexing to finish before comparing results. Keep your passphrase somewhere safe. It cannot be recovered.
 

@@ -289,6 +289,24 @@ fn process(encoder: &mut Encoder, job: &mut Job) {
     }));
 }
 
+// A group shares one WAL commit. Isolate each member so a stale file or
+// failed insert cannot leave partial rows or undo another file's changes.
+fn isolated(
+    group: &mut shay_store::rusqlite::Transaction<'_>,
+    write: impl FnOnce(&Connection) -> Result<()>,
+) -> Result<Result<()>> {
+    // A savepoint failure aborts the group. Only a file error with a
+    // successful rollback may be handled while committing its siblings.
+    let file = group.savepoint()?;
+    let result = write(&file);
+    if result.is_ok() {
+        file.commit()?;
+    } else {
+        file.finish()?;
+    }
+    Ok(result)
+}
+
 impl Indexer<'_> {
     fn encode(&mut self, work: &mut [Job]) -> Result<()> {
         let mut pending: Vec<_> = work.iter_mut().filter(|job| job.output.is_none()).collect();
@@ -401,6 +419,11 @@ impl Indexer<'_> {
                 Ok(vectors)
             })
             .collect();
+        // Inference and extraction finish before taking the writer lock.
+        // Only the bounded plain-text queue can contain multiple files.
+        let grouped = queue.len() > 1;
+        let mut tx = db.transaction()?;
+        let mut errors = Vec::new();
         for (file, result) in queue.drain(..).zip(results) {
             let Prepared {
                 row,
@@ -411,12 +434,25 @@ impl Indexer<'_> {
                 digest,
                 ..
             } = file;
-            if let Err(e) = result.and_then(|embeddings| {
-                Self::write(db, &row, parts, gap, deferred, digest, embeddings)
-            }) {
-                failed(db, &row, preserve, e)?;
-                *outcome |= PARTIAL;
+            let write =
+                |db: &Connection| Self::write(db, &row, parts, gap, deferred, digest, result?);
+            let stored = if grouped {
+                isolated(&mut tx, write)?
+            } else {
+                write(&tx)
+            };
+            if let Err(e) = stored {
+                errors.push((row, preserve, e));
             }
+        }
+        if grouped || errors.is_empty() {
+            tx.commit()?;
+        } else {
+            tx.rollback()?;
+        }
+        for (row, preserve, err) in errors {
+            failed(db, &row, preserve, err)?;
+            *outcome |= PARTIAL;
         }
         Ok(())
     }
@@ -562,7 +598,7 @@ impl Indexer<'_> {
     }
 
     fn write(
-        db: &mut Connection,
+        tx: &Connection,
         row: &Item,
         parts: Vec<crate::media::Part>,
         gap: Option<&'static str>,
@@ -573,7 +609,6 @@ impl Indexer<'_> {
         let path = &row.path;
         let mut embeddings = embeddings.into_iter();
         ensure!(unchanged(path, row.size, row.time), "file changed");
-        let tx = db.transaction()?;
         let changed = tx.execute(
             "UPDATE files SET digest=?,ready=1 WHERE id=? AND modified=? AND size=? AND ready<>1",
             params![&digest[..], row.id, row.time, row.size],
@@ -619,7 +654,6 @@ impl Indexer<'_> {
             }
         }
         tx.execute("UPDATE state SET revision=revision+1", [])?;
-        tx.commit()?;
         Ok(())
     }
 }
@@ -799,14 +833,15 @@ pub fn run(home: &Path, app: &Path, changes: &[PathBuf]) -> Result<u8> {
         if batch.is_empty() {
             break;
         }
-        let mut queue = Vec::with_capacity(16);
+        const MAX_FILES: usize = 64;
+        let mut queue = Vec::with_capacity(MAX_FILES);
         let mut queued_bytes = 0;
         for (row, kind, ready) in batch {
             // Limit read-ahead to 256 KiB of ordinary text. Never queue
             // multiple large documents, decoded photos or recordings.
             const READ_AHEAD: i64 = 256 * 1024;
             let small = row.size <= READ_AHEAD && names::plain(&row.path) && ready != 3;
-            if !small || queue.len() == 16 || queued_bytes + row.size > READ_AHEAD {
+            if !small || queue.len() == MAX_FILES || queued_bytes + row.size > READ_AHEAD {
                 indexer.flush(&mut db, &mut queue, &mut outcome)?;
                 queued_bytes = 0;
             }
@@ -852,6 +887,29 @@ pub fn run(home: &Path, app: &Path, changes: &[PathBuf]) -> Result<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn failed_group_member_rolls_back_only_its_changes() -> Result<()> {
+        let mut db = Connection::open_in_memory()?;
+        db.execute_batch("CREATE TABLE docs(id INTEGER PRIMARY KEY);")?;
+        let mut group = db.transaction()?;
+        for n in 1..=3 {
+            let result = isolated(&mut group, |file| {
+                file.execute("INSERT INTO docs VALUES(?)", [n])?;
+                if n == 2 {
+                    file.execute("INSERT INTO docs VALUES(?)", [n])?;
+                }
+                Ok(())
+            })?;
+            assert_eq!(result.is_err(), n == 2);
+        }
+        group.commit()?;
+        let kept = db
+            .prepare("SELECT id FROM docs ORDER BY id")?
+            .query_map([], |r| r.get::<_, i64>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        assert_eq!(kept, [1, 3]);
+        Ok(())
+    }
     #[test]
     fn only_an_empty_root_skips_reconciliation() -> Result<()> {
         let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
