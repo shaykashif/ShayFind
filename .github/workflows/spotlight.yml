@@ -35,6 +35,8 @@ jobs:
           fi
           /usr/bin/mdutil -s /
       - name: Compare the published v0.2.0 Beta with Spotlight
+        env:
+          SHAYFIND_NATIVE_DEBUG: '1'
         run: |
           set -eu
           archive=ShayFind-native-macos-arm64.zip

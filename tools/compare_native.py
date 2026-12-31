@@ -77,7 +77,10 @@ def rust(app, profile, root):
             seq += 1
             p.stdin.write(json.dumps(dict(id=seq, op=op, **args)).encode() + b"\n")
             p.stdin.flush()
-            response = json.loads(p.stdout.readline())
+            line = p.stdout.readline()
+            if not line:
+                raise RuntimeError(f"ShayFind stopped during {op}")
+            response = json.loads(line)
             if response["id"] != seq or not response["ok"] or response.get("warning"):
                 raise RuntimeError(f"Service failed during {op}")
             return response
@@ -211,7 +214,10 @@ def main():
         parser.error("Use Windows or macOS")
     parent = args.parent.resolve(strict=True)
     with ExitStack() as stack:
-        work = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="ShayFindWorker-")))
+        # Keep the Mac test profile off the /var symlink. SQLCipher opens
+        # catalogs without following symlinks, including ancestor components.
+        work = Path(stack.enter_context(tempfile.TemporaryDirectory(
+            dir=Path.home() if MAC else None, prefix="ShayFindWorker-"))).resolve(strict=True)
         app = extract(args.archive, work)
         root = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="ShayFindBench-", dir=parent)))
         expected = {filename(i) for i in range(1, COUNT+1)}
