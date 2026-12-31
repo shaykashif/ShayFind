@@ -1,5 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="162" height="42" viewBox="0 0 162 42">
-  <rect width="162" height="42" rx="10" fill="#ffda82"/>
-  <path fill="#171837" d="M12 29v-6h4v6zM18 29V17h4v12zM24 29V11h4v18z"/>
-  <text x="39" y="27" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#171837">Benchmarks</text>
-</svg>
