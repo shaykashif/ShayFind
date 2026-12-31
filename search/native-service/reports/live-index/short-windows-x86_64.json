@@ -1,0 +1,153 @@
+{
+  "archive_sha256": {
+    "rc1": "a18f8472fb901af8c1255133f2a4067fb40e1ade541dbc2fc9ce06f61bfd6cca",
+    "rc2": "4a2aa71c380ef636c5950f7fb591126438430bfb49bcfa648452bc6b9649bdca"
+  },
+  "files": 512,
+  "trials": [
+    {
+      "version": "rc1",
+      "python_process_observed": false,
+      "service_ready_ms": 75.618,
+      "peak_rss_bytes": 141602816,
+      "index_ms": 4427.405
+    },
+    {
+      "version": "rc2",
+      "python_process_observed": false,
+      "service_ready_ms": 74.718,
+      "peak_rss_bytes": 139456512,
+      "index_ms": 4116.382
+    },
+    {
+      "version": "rc2",
+      "python_process_observed": false,
+      "service_ready_ms": 68.375,
+      "peak_rss_bytes": 138465280,
+      "index_ms": 3888.525
+    },
+    {
+      "version": "rc1",
+      "python_process_observed": false,
+      "service_ready_ms": 68.448,
+      "peak_rss_bytes": 140873728,
+      "index_ms": 3890.629
+    },
+    {
+      "version": "rc1",
+      "python_process_observed": false,
+      "service_ready_ms": 66.472,
+      "peak_rss_bytes": 140496896,
+      "index_ms": 3919.942
+    },
+    {
+      "version": "rc2",
+      "python_process_observed": false,
+      "service_ready_ms": 72.459,
+      "peak_rss_bytes": 138338304,
+      "index_ms": 3959.798
+    },
+    {
+      "version": "rc2",
+      "python_process_observed": false,
+      "service_ready_ms": 66.93,
+      "peak_rss_bytes": 138620928,
+      "index_ms": 3901.639
+    },
+    {
+      "version": "rc1",
+      "python_process_observed": false,
+      "service_ready_ms": 63.569,
+      "peak_rss_bytes": 140992512,
+      "index_ms": 3886.728
+    },
+    {
+      "version": "rc1",
+      "python_process_observed": false,
+      "service_ready_ms": 65.465,
+      "peak_rss_bytes": 140771328,
+      "index_ms": 3846.417
+    },
+    {
+      "version": "rc2",
+      "python_process_observed": false,
+      "service_ready_ms": 67.294,
+      "peak_rss_bytes": 138084352,
+      "index_ms": 4712.336
+    },
+    {
+      "version": "rc2",
+      "python_process_observed": false,
+      "service_ready_ms": 155.366,
+      "peak_rss_bytes": 138162176,
+      "index_ms": 4692.576
+    },
+    {
+      "version": "rc1",
+      "python_process_observed": false,
+      "service_ready_ms": 69.829,
+      "peak_rss_bytes": 141299712,
+      "index_ms": 3782.42
+    },
+    {
+      "version": "rc1",
+      "python_process_observed": false,
+      "service_ready_ms": 62.108,
+      "peak_rss_bytes": 140595200,
+      "index_ms": 3856.947
+    },
+    {
+      "version": "rc2",
+      "python_process_observed": false,
+      "service_ready_ms": 66.274,
+      "peak_rss_bytes": 138592256,
+      "index_ms": 3848.014
+    },
+    {
+      "version": "rc2",
+      "python_process_observed": false,
+      "service_ready_ms": 67.287,
+      "peak_rss_bytes": 138506240,
+      "index_ms": 3815.767
+    },
+    {
+      "version": "rc1",
+      "python_process_observed": false,
+      "service_ready_ms": 68.312,
+      "peak_rss_bytes": 140275712,
+      "index_ms": 3781.265
+    },
+    {
+      "version": "rc1",
+      "python_process_observed": false,
+      "service_ready_ms": 69.261,
+      "peak_rss_bytes": 140709888,
+      "index_ms": 3854.71
+    },
+    {
+      "version": "rc2",
+      "python_process_observed": false,
+      "service_ready_ms": 64.865,
+      "peak_rss_bytes": 138432512,
+      "index_ms": 3841.182
+    },
+    {
+      "version": "rc2",
+      "python_process_observed": false,
+      "service_ready_ms": 66.618,
+      "peak_rss_bytes": 138489856,
+      "index_ms": 3895.71
+    },
+    {
+      "version": "rc1",
+      "python_process_observed": false,
+      "service_ready_ms": 67.422,
+      "peak_rss_bytes": 140107776,
+      "index_ms": 3790.443
+    }
+  ],
+  "median_index_ms": {
+    "rc1": 3855.8285,
+    "rc2": 3898.6745
+  }
+}
