@@ -1,6 +1,6 @@
 # ShayFind for Windows x64
 
-Version 0.2.0-rc.4 · Unsigned release candidate
+Version 0.2.0-beta · Unsigned beta
 
 ## Install
 
@@ -18,4 +18,4 @@ Add the folders you want to search. Press **Ctrl + Alt + Space** to reopen ShayF
 
 Choose **Exit** from the tray icon before replacing the app. This version uses `%LOCALAPPDATA%\ShayFind-NativeV3` for local data. The v0.1.0 beta keeps its own profile. If you are coming from that beta, add your folders again to build the new index.
 
-To uninstall, exit ShayFind and delete the extracted folder. Keep the local data folder if you want to reuse this profile. Deleting it also removes the native preview's local index, settings and any model downloads stored there. Your original documents stay in their own folders.
+To uninstall, exit ShayFind and delete the extracted folder. Keep the local data folder if you want to reuse this profile. Deleting it also removes the native app's local index, settings and any model downloads stored there. Your original documents stay in their own folders.

@@ -65,7 +65,7 @@ if (!$Service) {
     $Service = Join-Path $target 'release/ShayFindService.exe'
 }
 
-& dotnet build "$root/../desktop/ShayFind.csproj" --configuration Release --nologo --artifacts-path "$build/ui" -p:ShayFindLegacy=true -p:ShayFindNative=true -p:Version=0.2.0-rc.4 -p:IncludeSourceRevisionInInformationalVersion=false
+& dotnet build "$root/../desktop/ShayFind.csproj" --configuration Release --nologo --artifacts-path "$build/ui" -p:ShayFindLegacy=true -p:ShayFindNative=true -p:Version=0.2.0-beta -p:IncludeSourceRevisionInInformationalVersion=false
 if ($LASTEXITCODE) {throw 'WPF release build failed'}
 $desktop = @(Get-ChildItem -LiteralPath "$build/ui/bin" -Filter ShayFind.exe -File -Recurse)
 if ($desktop.Count -ne 1) {throw 'Expected one Windows desktop executable'}
