@@ -283,24 +283,10 @@ pub fn flags(home: &Path, app: &Path) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    struct Fixture(PathBuf);
-    impl Fixture {
-        fn new() -> Self {
-            let time = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos();
-            let p = std::env::temp_dir().join(format!("shay-packs-{}-{time}", std::process::id()));
-            fs::create_dir(&p).unwrap();
-            Self(p.canonicalize().unwrap())
-        }
-    }
-    impl Drop for Fixture {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
+    // Test threads can observe the same wall-clock timestamp, especially on
+    // macOS. Use an atomically created directory under the real temp path.
+    fn fixture() -> tempfile::TempDir {
+        tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap()
     }
 
     fn make(base: &Path, key: &str) -> Value {
@@ -320,9 +306,9 @@ mod tests {
 
     #[test]
     fn checks_installed_marker_and_sizes() {
-        let dir = Fixture::new();
-        let home = dir.0.join("profile");
-        let app = dir.0.join("app");
+        let dir = fixture();
+        let home = dir.path().join("profile");
+        let app = dir.path().join("app");
         let base = home.join(STORE).join("photos-vit");
         let mut manifest = make(&base, "photos");
         let marker = base.join("installed.json");
@@ -340,9 +326,9 @@ mod tests {
 
     #[test]
     fn bundled_models_require_complete_sets() {
-        let dir = Fixture::new();
-        let app = dir.0.join("app");
-        let home = dir.0.join("empty");
+        let dir = fixture();
+        let app = dir.path().join("app");
+        let home = dir.path().join("empty");
         let base = app.join("models/search");
         make(&base, "recordings");
         make(&base, "assistant");
@@ -356,19 +342,19 @@ mod tests {
     #[test]
     fn rejects_linked_storage_markers_and_native_libraries() -> std::io::Result<()> {
         use std::os::unix::fs::symlink;
-        let dir = Fixture::new();
-        let home = dir.0.join("profile");
-        let app = dir.0.join("app");
+        let dir = fixture();
+        let home = dir.path().join("profile");
+        let app = dir.path().join("app");
         let folder = home.join(STORE).join("photos-vit");
         let manifest = make(&folder, "photos");
         let marker = folder.join("installed.json");
         fs::write(&marker, manifest.to_string())?;
         assert_eq!(flags(&home, &app)["photos"], true);
-        let alternate = dir.0.join("other");
+        let alternate = dir.path().join("other");
         symlink(&home, &alternate)?;
         assert_eq!(flags(&alternate, &app)["photos"], false);
         for target in [marker, folder.join("lib")] {
-            let renamed = dir.0.join("real");
+            let renamed = dir.path().join("real");
             fs::rename(&target, &renamed)?;
             symlink(&renamed, &target)?;
             assert_eq!(flags(&home, &app)["photos"], false);
