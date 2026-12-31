@@ -2,7 +2,7 @@
 
 [Install and verify](../../RELEASE-CANDIDATE.md) · [SHA-256](reports/phase5/SHA256SUMS.txt) · [Package audit](reports/phase5/audit.json) · [Build logs](https://github.com/shaykashif/ShayFind/actions/runs/53025551976)
 
-The release candidate runs local text search without installing Python or downloading the model. Windows keeps the WPF desktop. Mac and Linux use the Rust desktop. All three use the same Rust indexing and search service.
+All nine [GitHub Actions jobs](https://github.com/shaykashif/ShayFind/actions/runs/53025551976) passed. The release candidate runs local text search without installing Python or downloading the model. Windows keeps the WPF desktop. Mac and Linux use the Rust desktop. All three use the same Rust indexing and search service.
 
 ## Results at a glance
 
@@ -10,7 +10,7 @@ These numbers refer to the exact [candidate packages](reports/phase5/SHA256SUMS.
 
 | Platform | Less time for 11,280 passages | Less time for 100,000 filenames | New note searchable | Top 1 / top 5 of 120 |
 | --- | ---: | ---: | ---: | ---: |
-| Windows | 23.9% | Pending | Pending | 98 / 114 |
+| Windows | 23.9% | 19.0% | 24.32 s | 98 / 114 |
 | Mac | 20.1% | 33.8% | 1.13 s | 98 / 114 |
 | Linux | 17.6% | 29.7% | 0.50 s | 98 / 114 |
 
@@ -58,11 +58,13 @@ The previous Rust service runs first in the scale test. The test generates 100,0
 
 | Platform | Index, prior → RC (s) | Name median, prior → RC (ms) | Name p95, prior → RC (ms) | New note, prior → RC (s) |
 | --- | ---: | ---: | ---: | ---: |
-| Windows | Pending | Pending | Pending | Pending |
+| [Windows](reports/phase5/scale-windows-x86_64.json) | 300.99 → 243.80 | 0.64 → 0.62 | 0.73 → 0.73 | 47.92 → 24.32 |
 | [Mac](reports/phase5/scale-macos-arm64.json) | 48.93 → 32.37 | 0.30 → 0.23 | 0.94 → 0.81 | 3.49 → 1.13 |
 | [Linux](reports/phase5/scale-linux-x86_64.json) | 56.60 → 39.78 | 0.35 → 0.32 | 0.42 → 0.36 | 2.61 → 0.50 |
 
 The earlier two successful Windows runs took 48.34 and 29.86 seconds to pick up the note because each event triggered a scan of all 100,000 files. The final worker can update small groups of changed files directly. It rechecks membership in a selected root and uses the same file eligibility checks as the normal scan. Renames, removals, ambiguous notifications, overflow and periodic reconciliation still use the full scanner. A separate test covers creating, editing, renaming and deleting files while the app runs, including a blocked filename.
+
+Windows reached 24.32 seconds against 47.92 seconds for the prior service on the same runner. That meets the one-minute minimum but misses the five-second goal. Mac and Linux met the five-second goal. The hosted timer includes notification delivery, indexing and the first successful content query. It cannot attribute the remaining Windows delay to an individual step.
 
 The latency table measures exact filename probes. It does not cover every prefix typed in the UI. A 100,000-name test does not establish capacity at one million files or ten million passages.
 
