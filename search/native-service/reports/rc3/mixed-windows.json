@@ -1,0 +1,16 @@
+{
+  "sha256": "079e678f92fcbe046a2ffac1d0a9dc7c9040f717e81948a7ba849baac7de217e",
+  "poll_ms": 50,
+  "notes": [
+    1043.528,
+    683.612,
+    633.018
+  ],
+  "python_process_observed": false,
+  "service_ready_ms": 1237.546,
+  "peak_rss_bytes": 234102784,
+  "index_ms": 183467.509,
+  "files": 100000,
+  "passages": 2000,
+  "index_rss": 234102784
+}

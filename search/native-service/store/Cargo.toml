@@ -1,0 +1,22 @@
+[package]
+name = "shay-store"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[dependencies]
+anyhow = "1"
+rusqlite = { version = "=0.44.0", features = ["bundled-sqlcipher"] }
+zeroize = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
+
+[target.'cfg(unix)'.dependencies]
+getrandom = { version = "0.4", features = ["std"] }
+libc = "0.2"
+scrypt = { version = "0.11", default-features = false }
+
+[dev-dependencies]
+tempfile = "3"

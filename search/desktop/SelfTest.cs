@@ -17,7 +17,7 @@ namespace ShayFind;
 
 public partial class MainWindow
 {
-    // End-to-end transport test with a fresh disposable catalog and one synthetic document.
+    // End-to-end transport test with a fresh disposable catalog and synthetic files.
     internal static async Task<int> TestService()
     {
         var temp = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "ShayFind-" + Guid.NewGuid().ToString("N")));
@@ -30,13 +30,16 @@ public partial class MainWindow
                 await client.Send(op, query, path, file).WaitAsync(TimeSpan.FromSeconds(40));
             var status = await Request("status");
             Check(status.Folders?.Length == 0 && Directory.Exists(home));
-            var available = await PackManager.ListAsync().WaitAsync(TimeSpan.FromSeconds(35));
-            Check(available.Length == 4 && available.All(p => p.Bytes > 0));
-            Check(available.Single(p => p.Id == "photos").Installed == status.Photos);
-            Check(available.Single(p => p.Id == "recordings").Installed == status.Recordings);
-            Check(available.Single(p => p.Id == "languages").Installed == status.Languages);
-            Check(available.Single(p => p.Id == "assistant").Installed == status.Assistant);
-            Check((await Request("reload_packs")).Folders?.Length == 0);
+            if (!Program.TextOnly)
+            {
+                var available = await PackManager.ListAsync().WaitAsync(TimeSpan.FromSeconds(35));
+                Check(available.Length == 4 && available.All(p => p.Bytes > 0));
+                Check(available.Single(p => p.Id == "photos").Installed == status.Photos);
+                Check(available.Single(p => p.Id == "recordings").Installed == status.Recordings);
+                Check(available.Single(p => p.Id == "languages").Installed == status.Languages);
+                Check(available.Single(p => p.Id == "assistant").Installed == status.Assistant);
+                Check((await Request("reload_packs")).Folders?.Length == 0);
+            }
             var root = Directory.CreateDirectory(Path.Combine(temp.FullName, "Notes")).FullName;
             var note = Path.Combine(root, "Résumé 春.txt");
             File.WriteAllText(note, "The redwood picnic starts at sunrise.");
@@ -55,7 +58,26 @@ public partial class MainWindow
             Check(string.Equals(hit.Path, note, StringComparison.OrdinalIgnoreCase));
             var answer = await Request("answer", "When is the redwood picnic?");
             Check(answer.Results is { Length: 1 } && answer.Results[0].Snippet.Contains("sunrise"));
-            await Request("related", file: hit.File);
+            var similar = await Request("related", file: hit.File);
+            if (Program.TextOnly)
+            {
+                Check(hit.Snippet.Contains("sunrise") && !string.IsNullOrWhiteSpace(similar.Suggestion));
+                var code = Path.Combine(root, "measure.py");
+                File.WriteAllText(code, "# Read the lighthouse beacon schedule.\ndef start(): return 7");
+                File.WriteAllText(Path.Combine(root, "Lagoon.blueprint"), "Synthetic fixture");
+                await Request("rescan");
+                for (int i = 0; i < 120; i++)
+                {
+                    status = await Request("status");
+                    if (!status.Busy && status.Files == 3 && status.Passages >= 2) break;
+                    await Task.Delay(250);
+                }
+                Check(!status.Busy && status.Files == 3 && status.Passages == 2);
+                var full = await Request("search", "lighthouse beacon");
+                Check(full.Results is { Length: > 0 } && full.Results[0].Snippet.Contains("lighthouse")
+                    && string.Equals(full.Results[0].Path, code, StringComparison.OrdinalIgnoreCase));
+                Check((await Request("names", "Lagoon")).Results is { Length: 1 });
+            }
             await Request("clear_learning");
             var removed = await Request("remove", path: added.Folders![0]);
             Check(removed.Files == 0 && removed.Passages == 0 && File.Exists(note));
@@ -100,6 +122,11 @@ public partial class MainWindow
             Check(Program.MissingRuntime("app", "system", path => Path.GetDirectoryName(path) == "app") == null);
             Check(Program.MissingRuntime("app", "system", path => Path.GetDirectoryName(path) == "system") == null);
             var status = new Reply(1, true, null, [], 0, 0, false, "", 1, "", [], 0, "");
+            if (Program.TextOnly)
+            {
+                ExerciseTextPreview(status);
+                return 0;
+            }
             var models = new MainWindow(null);
             models.Status(status);
             models.ShowModelPreview([
@@ -108,6 +135,8 @@ public partial class MainWindow
             ]);
             models.Capture("models", 640, 463);
             models.Capture("models-wide");
+            var languages = models.modelRows.Single(row => row.Id == "languages");
+            Check(languages.Supported && languages.Installed);
             using (var download = new System.Threading.CancellationTokenSource())
             {
                 models.installation = download;
@@ -200,6 +229,41 @@ public partial class MainWindow
             File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "self-test-error.txt"), ex.ToString());
             return 1;
         }
+    }
+
+    private void ExerciseTextPreview(Reply status)
+    {
+        Status(status);
+        Capture("welcome", 640, 463);
+        Check(FirstFolder.Visibility == Visibility.Visible && TextOnlyBadge.Visibility == Visibility.Visible);
+        Check(ModelsButton.Visibility == Visibility.Collapsed && TextLicenses.Visibility == Visibility.Visible);
+        // Unexpected optional flags must not expose downloads in the standalone package.
+        Status(status with { Folders = [@"D:\Notes"], Files = 3, Passages = 2, Assistant = true, Photos = true });
+        Capture("ready");
+        Check(!AllowDrop && !Query.AllowDrop && PhotoButton.Visibility == Visibility.Collapsed &&
+            PhotoAction.Visibility == Visibility.Collapsed && PhotoExample.Visibility == Visibility.Collapsed);
+        PickMedia(this, new());
+        ToggleModels(this, new());
+        Check(ShowingSearch && IntroBody.Text == TextScope);
+        Query.Text = "lighthouse";
+        var hit = new Result(1, @"D:\Notes\measure.py", "Read the lighthouse beacon schedule.", "code", null, null);
+        var results = status with { Results = [hit] };
+        Render(results, "search");
+        Check(Selection == hit);
+        Related(this, new());
+        Render(status with { Suggestion = "Beacon schedule.py" }, "related");
+        Check(Suggestion.Visibility == Visibility.Visible && RefineButton.Visibility == Visibility.Collapsed);
+        CheckHome();
+        Answers.IsChecked = true;
+        Query.Text = "What schedule is in the code?";
+        Render(results, "answer");
+        Capture("answer", 640, 463);
+        Check(Selection == hit && QuoteButton.Visibility == Visibility.Collapsed);
+        ToggleFolders(this, new());
+        Capture("folders", 640, 463);
+        Check(LanguageChoice.Visibility == Visibility.Collapsed && LanguageHint.Text == TextScope);
+        CheckHome();
+        Check(new WindowInteropHelper(this).EnsureHandle() != IntPtr.Zero);
     }
 
     private void CheckHome()

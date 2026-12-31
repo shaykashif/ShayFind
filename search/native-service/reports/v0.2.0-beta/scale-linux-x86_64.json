@@ -1,0 +1,46 @@
+{
+  "platform": "Linux",
+  "arch": "x86_64",
+  "name_only_files": 100000,
+  "folders": 100,
+  "poll_ms": 50,
+  "order": [
+    "prior",
+    "native"
+  ],
+  "prior": {
+    "service_sha256": "116f3bd4ce97e55b38886de1e38b082215867230fa9f095fc5be8d16c815b88e",
+    "python_process_observed": false,
+    "service_ready_ms": 20.059,
+    "peak_rss_bytes": 94199808,
+    "index_ms": 26540.909,
+    "files": 100000,
+    "passages": 0,
+    "filename_queries": 101,
+    "first_name_ms": 3.031,
+    "warm_name_median_ms": 0.463,
+    "warm_name_p95_ms": 0.52,
+    "write_to_search_ms": 532.232,
+    "files_after_watch": 100001,
+    "passages_after_watch": 1
+  },
+  "native": {
+    "service_sha256": "0916b0e9e9df13fa6208b3c55403aeae27816ac9a0a231a137a5421a8278f9dc",
+    "python_process_observed": false,
+    "service_ready_ms": 10.797,
+    "peak_rss_bytes": 95944704,
+    "index_ms": 16964.662,
+    "files": 100000,
+    "passages": 0,
+    "filename_queries": 101,
+    "first_name_ms": 3.072,
+    "warm_name_median_ms": 0.45,
+    "warm_name_p95_ms": 0.753,
+    "write_to_search_ms": 584.561,
+    "files_after_watch": 100001,
+    "passages_after_watch": 1,
+    "exclusive_profile": true
+  },
+  "live_create_edit_rename_delete_exclusion": true,
+  "populated_subtree_and_prefix_sibling": true
+}

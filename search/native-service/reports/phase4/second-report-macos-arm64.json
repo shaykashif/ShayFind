@@ -1,0 +1,51 @@
+{
+  "platform": "macos-arm64",
+  "beta_sha256": "f59111f9c7b20065247c62d7483c3930fe1ba2102fce35c5183b78291c6886dd",
+  "fixture_sha256": "7091e2f4653a63d3f39d7c64ecaf33e5b91d6a3f06fe509fef6c6fbf19604bf3",
+  "queries": 120,
+  "beta_archive_bytes": 72806319,
+  "native_archive_bytes": 39888490,
+  "native_sha256": "84f4fcfabfad81fd26b742e0607b7b45d99bd12924917b21c9b282853e5f383e",
+  "beta": {
+    "service_ready_ms": 447.16,
+    "peak_rss_bytes": 424607744,
+    "index_ms": 161006.593,
+    "files": 118,
+    "passages": 11280,
+    "first_query_ms": 1159.967,
+    "warm_median_ms": 25.246,
+    "warm_p95_ms": 37.852,
+    "top1": 98,
+    "top5": 114
+  },
+  "native": {
+    "service_ready_ms": 89.918,
+    "peak_rss_bytes": 349405184,
+    "index_ms": 181471.5,
+    "files": 118,
+    "passages": 11280,
+    "first_query_ms": 270.822,
+    "warm_median_ms": 15.337,
+    "warm_p95_ms": 23.567,
+    "top1": 98,
+    "top5": 114
+  },
+  "identical_index": {
+    "files": true,
+    "passages": true,
+    "vectors": true
+  },
+  "identical_responses": 87,
+  "top1_changes": {
+    "lost": 0,
+    "gained": 0
+  },
+  "top5_changes": {
+    "lost": 0,
+    "gained": 0
+  },
+  "same_graph_replay": {
+    "beta": 120,
+    "native": 120
+  }
+}

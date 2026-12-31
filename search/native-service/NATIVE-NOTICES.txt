@@ -1,0 +1,42 @@
+ShayFind | Native desktop edition
+
+See LICENSE for ShayFind's MIT terms. Third-party components retain their
+own terms. Paths below start at the application directory on Windows and
+Linux, or Contents/Resources inside the macOS app.
+
+Search, indexing and document extraction
+
+- The English MiniLM model and vocabulary are described in licenses/mini.txt.
+  See licenses/Apache-2.0.txt and licenses/onnxruntime for the model license
+  and ONNX Runtime notices respectively.
+- SQLCipher notices are in licenses/SQLCipher.txt and in the sqlcipher-src
+  directory under licenses/rust.
+- PDFium and its dependencies are covered in licenses/pdfium on Windows
+  and licenses/pypdfium2 on macOS and Linux.
+  This software is based in part on the work of the Independent JPEG Group.
+  This software is based in part on the work of the FreeType Team
+  (https://freetype.org/).
+- The recordings adapter uses OpenNMT/CTranslate2 headers. See
+  licenses/ctranslate2.txt. OPTIONAL-MODELS.txt describes separate downloads.
+
+Rust dependencies
+
+See licenses/rust/components.txt for package versions, declared licenses
+and direct links to the corresponding source archives, including unchanged
+avif-parse sources covered by Mozilla Public License 2.0. The license texts
+and notices collected from Cargo packages are grouped by package name and
+version under licenses/rust. The inventory includes build dependencies.
+
+Platform components
+
+- Windows uses .NET Framework and Microsoft Visual C++ runtime libraries.
+  See WINDOWS-RUNTIME.txt, licenses/redistributables.txt and licenses/dotnet*.
+  The original redistribution notice describes additional components from
+  the upstream runtime distribution. For OpenSSL see OpenSSL-native.txt
+  and licenses/OpenSSL-3.5-authors.txt.
+- On macOS and Linux, the desktop uses egui. See the epaint_default_fonts
+  package under licenses/rust for Hack, emoji-icon-font, Noto Emoji and
+  Ubuntu font licenses. Noto Emoji is Copyright 2013 Google Inc. All Rights
+  Reserved. Ubuntu Light is Copyright 2011 Canonical Ltd.
+- Linux includes XKB libraries. See licenses/libxcb-xkb1 and
+  licenses/libxkbcommon-x11-0 for the Ubuntu package notices.

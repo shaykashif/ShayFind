@@ -111,11 +111,34 @@ public partial class MainWindow : Window
     private bool ShowingFolders => Manager.Visibility == Visibility.Visible;
     private bool ShowingModels => ModelPanel.Visibility == Visibility.Visible;
     private bool ShowingSearch => !ShowingFolders && !ShowingModels;
+    private static bool SupportsMultilingual => !Program.TextOnly;
+    private const string EnglishOnly = "The native preview supports English text search only.";
+    private const string TextScope = "Search inside English text and code. Find other file types by name only.";
     private static Visibility ShowIf(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
 
     internal MainWindow(ISearchClient? client)
     {
         InitializeComponent();
+        if (!SupportsMultilingual)
+        {
+            LanguageHint.Text = EnglishOnly;
+            English.IsChecked = true;
+            Multilingual.IsEnabled = false;
+            Multilingual.Opacity = 0.55;
+            Multilingual.Cursor = Cursors.Arrow;
+            Multilingual.ToolTip = EnglishOnly;
+            ToolTipService.SetShowOnDisabled(Multilingual, true);
+        }
+        if (Program.TextOnly)
+        {
+            Title = Program.AppName;
+            TextOnlyBadge.Visibility = TextLicenses.Visibility = CodeExample.Visibility = Visibility.Visible;
+            ModelsButton.Visibility = LanguageChoice.Visibility = PhotoButton.Visibility =
+                PhotoExample.Visibility = PhotoAction.Visibility = Visibility.Collapsed;
+            AllowDrop = Query.AllowDrop = false;
+            FileExample.Content = "meeting notes from March";
+            LanguageHint.Text = TextScope;
+        }
         PreparePreviews();
         this.client = client;
         Rows.PreviewMouseLeftButtonDown += (_, _) => userSelected = true;
@@ -263,6 +286,8 @@ public partial class MainWindow : Window
 
     private void Status(Reply reply)
     {
+        if (Program.TextOnly && (reply.Photos || reply.Recordings || reply.Languages || reply.Assistant))
+            reply = reply with { Photos = false, Recordings = false, Languages = false, Assistant = false };
         var previous = snapshot;
         snapshot = reply;
         RefineButton.Visibility = ShowIf(reply.Assistant);
@@ -369,6 +394,7 @@ public partial class MainWindow : Window
 
     private void DisplayLanguage()
     {
+        if (!SupportsMultilingual) return;
         LanguageChoice.IsEnabled = snapshot != null;
         (snapshot?.Model == "multi" ? Multilingual : English).IsChecked = true;
     }
@@ -376,6 +402,7 @@ public partial class MainWindow : Window
     // Click is user-initiated. Initial status and background updates only set IsChecked.
     private void ChooseLanguage(object sender, RoutedEventArgs e)
     {
+        if (!SupportsMultilingual) return;
         if (sender == Multilingual && snapshot?.Languages != true)
         {
             DisplayLanguage();
@@ -453,8 +480,9 @@ public partial class MainWindow : Window
     {
         var menu = new ContextMenu { PlacementTarget = (Button)sender };
         if (TryFindResource("FilterPopup") is Style style) menu.Style = style;
-        foreach (var filter in new[] { "type:image", "type:pdf", "type:video", "last March",
-                 $"after:{DateTime.Today.AddMonths(-1):yyyy-MM-dd}", $"before:{DateTime.Today:yyyy-MM-dd}" })
+        string[] types = Program.TextOnly ? ["type:txt", "type:md", "type:py"] : ["type:image", "type:pdf", "type:video"];
+        foreach (var filter in types.Concat(new[] { "last March",
+                 $"after:{DateTime.Today.AddMonths(-1):yyyy-MM-dd}", $"before:{DateTime.Today:yyyy-MM-dd}" }))
         {
             var item = new MenuItem { Header = filter };
             item.Click += (_, _) =>
@@ -470,6 +498,7 @@ public partial class MainWindow : Window
 
     private void PickMedia(object sender, RoutedEventArgs e)
     {
+        if (Program.TextOnly) return;
         if (snapshot?.Photos != true) { OpenModels("photos"); return; }
         var picker = new OpenFileDialog
         {
@@ -565,7 +594,9 @@ public partial class MainWindow : Window
             Examples.Visibility = ShowIf(HasFolders && !answer);
             Questions.Visibility = ShowIf(HasFolders && answer);
             IntroTitle.Text = !HasFolders ? "Start with a folder" : answer ? "Ask about your files" : "What are you looking for?";
-            IntroBody.Text = !HasFolders ? "Choose which folders to search. Your files stay on this PC."
+            IntroBody.Text = Program.TextOnly ? (HasFolders && answer
+                ? "Find answers in English text and code. Open a passage to see its source." : TextScope)
+                : !HasFolders ? "Choose which folders to search. Your files stay on this PC."
                 : answer && snapshot?.Assistant == true ? "See matching passages and their sources. Use “Pick best quote” to narrow them down."
                 : answer ? "Find passages in your files. Select a result and press Enter to open its source."
                 : snapshot?.Photos == true ? "Describe a file or picture, or drop in an image to find similar ones."
@@ -663,7 +694,7 @@ public partial class MainWindow : Window
 
     private async void AskHelper(object sender, RoutedEventArgs e)
     {
-        if (client == null || sender is not Button button || !button.IsEnabled) return;
+        if (Program.TextOnly || client == null || sender is not Button button || !button.IsEnabled) return;
         var quote = button == QuoteButton;
         if (quote ? Answers.IsChecked != true || related != null || Rows.Items.Count == 0 : related == null)
             return;

@@ -1,0 +1,76 @@
+ShayFind | Optional downloads
+
+Models and extension packages are downloaded from their upstream hosts only
+when you request them. They are separate from the core archive. Downloads
+reveal your IP address and requested resource to the provider. No file path,
+search query, document or index is sent. Search works locally after setup.
+
+Photos
+  OpenAI CLIP ViT-B/32. MIT. Copyright (c) 2021 OpenAI.
+  The quantized ONNX conversion is from Xenova, used without changes.
+  https://huggingface.co/Xenova/clip-vit-base-patch32
+  https://github.com/openai/CLIP/blob/main/LICENSE
+  Decoding uses LibRaw and libheif libraries from the rawpy and pi-heif
+  archives. See licenses/rawpy and licenses/pi-heif in the installed pack
+  for their notices, including LGPL terms.
+
+Recordings
+  Whisper base. MIT. Copyright (c) 2022 OpenAI.
+  Conversion and faster-whisper. MIT. Copyright (c) 2023 SYSTRAN.
+  https://github.com/openai/whisper/blob/main/LICENSE
+  https://huggingface.co/Systran/faster-whisper-base
+  https://github.com/SYSTRAN/faster-whisper/blob/master/LICENSE
+
+  WeSpeaker VoxCeleb ResNet34-LM by the WeSpeaker team, made available by
+  pyannote and converted to ONNX by onnx-community. CC BY 4.0. No changes
+  by ShayFind. These components label speakers within a recording.
+  https://huggingface.co/pyannote/wespeaker-voxceleb-resnet34-LM
+  https://huggingface.co/onnx-community/wespeaker-voxceleb-resnet34-LM
+  https://creativecommons.org/licenses/by/4.0/
+  Recording analysis uses CTranslate2 and Silero VAD. See ctranslate2/LICENSE
+  and faster_whisper/assets/LICENSE in the installed pack. The separate
+  FFmpeg executable comes from imageio-ffmpeg 0.6.0. See licenses/imageio-ffmpeg,
+  ffmpeg/COPYING.GPLv2, ffmpeg/COPYING.GPLv3 and https://ffmpeg.org/legal.html.
+
+Languages
+  Sentence Transformers paraphrase-multilingual-MiniLM-L12-v2.
+  Apache License 2.0. Quantized ONNX conversion by Xenova.
+  https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
+  https://huggingface.co/Xenova/paraphrase-multilingual-MiniLM-L12-v2
+
+Assistant
+  Qwen2.5-1.5B-Instruct-GGUF Q4_K_M by the Qwen team. Apache License 2.0.
+  https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF
+  llama.cpp b13791. MIT. Copyright (c) 2023-2026 The ggml authors.
+  https://github.com/ggml-org/llama.cpp/releases/tag/b13791
+  Runtime licenses are kept with the assistant files.
+
+The Apache License is in licenses/Apache-2.0.txt. See the ShayFind source
+tree for upstream URLs, revisions, sizes and hashes in search/pack_models.json,
+search/pack_wheels.json, search/posix_wheels.json and the native installer
+under search/native-service/installer/src (plan.rs and recordings.json).
+The installer extracts selected native binaries, data and notices. Keep
+each pack's license files. Codec, patent and use rights may depend on the format
+and jurisdiction. Keep these notices with any copies. Redistributing the
+downloaded components separately may require source, attribution and other
+materials. No upstream endorsement is implied.
+
+MIT license for the components identified above
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

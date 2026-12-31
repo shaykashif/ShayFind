@@ -1,0 +1,32 @@
+[
+  {
+    "path": "imageio-ffmpeg",
+    "url": "https://files.pythonhosted.org/packages/2c/c6/fa760e12a2483469e2bf5058c5faff664acf66cadb4df2ad6205b016a73d/imageio_ffmpeg-0.6.0-py3-none-win_amd64.whl",
+    "sha256": "02fa47c83703c37df6bfe4896aab339013f62bf02c5ebf2dce6da56af04ffc0a",
+    "size": 31246824
+  },
+  {
+    "path": "ffmpeg/COPYING.GPLv3",
+    "url": "https://raw.githubusercontent.com/FFmpeg/FFmpeg/n7.1/COPYING.GPLv3",
+    "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+    "size": 35147
+  },
+  {
+    "path": "ffmpeg/COPYING.GPLv2",
+    "url": "https://raw.githubusercontent.com/FFmpeg/FFmpeg/n7.1/COPYING.GPLv2",
+    "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+    "size": 18092
+  },
+  {
+    "path": "ctranslate2/LICENSE",
+    "url": "https://raw.githubusercontent.com/OpenNMT/CTranslate2/v4.9.5/LICENSE",
+    "sha256": "54aa79d9fe3c09e67a16dcd95b9e88676405a6ec174efda31036983cf7672ecb",
+    "size": 1115
+  },
+  {
+    "path": "faster_whisper/assets/LICENSE",
+    "url": "https://raw.githubusercontent.com/snakers4/silero-vad/v6.0/LICENSE",
+    "sha256": "2e63e9a38b6e8fc0c7bc37ce174caca1862870856c6daf5697cfb785e925520b",
+    "size": 1075
+  }
+]

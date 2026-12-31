@@ -1,0 +1,51 @@
+{
+  "platform": "linux-x86_64",
+  "beta_sha256": "3b475f70a3d17b6392630530621ba5643e3dcc51596b533f17cb61f14b1abe68",
+  "fixture_sha256": "7091e2f4653a63d3f39d7c64ecaf33e5b91d6a3f06fe509fef6c6fbf19604bf3",
+  "queries": 120,
+  "beta_archive_bytes": 17145787,
+  "native_archive_bytes": 40754264,
+  "native_sha256": "39e5d77364dadc6a6d387d5bb578c8ebb243e138a745a1e29ae30f9a9cee2a91",
+  "beta": {
+    "service_ready_ms": 233.927,
+    "peak_rss_bytes": 286932992,
+    "index_ms": 115183.604,
+    "files": 118,
+    "passages": 11280,
+    "first_query_ms": 708.516,
+    "warm_median_ms": 36.205,
+    "warm_p95_ms": 47.539,
+    "top1": 98,
+    "top5": 114
+  },
+  "native": {
+    "service_ready_ms": 24.471,
+    "peak_rss_bytes": 223334400,
+    "index_ms": 94728.712,
+    "files": 118,
+    "passages": 11280,
+    "first_query_ms": 151.548,
+    "warm_median_ms": 18.202,
+    "warm_p95_ms": 24.618,
+    "top1": 98,
+    "top5": 114
+  },
+  "identical_index": {
+    "files": true,
+    "passages": true,
+    "vectors": true
+  },
+  "identical_responses": 85,
+  "top1_changes": {
+    "lost": 0,
+    "gained": 0
+  },
+  "top5_changes": {
+    "lost": 0,
+    "gained": 0
+  },
+  "same_graph_replay": {
+    "beta": 120,
+    "native": 120
+  }
+}

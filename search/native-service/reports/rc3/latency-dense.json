@@ -1,0 +1,98 @@
+{
+  "platform": "Windows",
+  "arch": "AMD64",
+  "service_sha256": "57b85213128467910e4ea348eddcb83d1b56f1466e4ad997e07f5578e8f2575d",
+  "name_only_files": 100000,
+  "folders": 1,
+  "poll_ms": 50,
+  "notes": [
+    {
+      "ordinal": 1,
+      "workers": [
+        {
+          "role": "--updates",
+          "first_seen_ms": 272.199,
+          "last_seen_ms": 426.028
+        },
+        {
+          "role": "--reader",
+          "first_seen_ms": 630.581,
+          "last_seen_ms": 752.06
+        }
+      ],
+      "peak_rss_bytes": 103481344,
+      "write_ms": 4.29,
+      "first_busy_ms": 4.522,
+      "file_visible_ms": 309.0,
+      "passage_visible_ms": 410.565,
+      "idle_ms": 613.855,
+      "write_to_search_ms": 763.592,
+      "query_ms": 149.733,
+      "reader_ms": 127.996
+    },
+    {
+      "ordinal": 2,
+      "workers": [
+        {
+          "role": "--reader",
+          "first_seen_ms": 2.301,
+          "last_seen_ms": 610.86
+        },
+        {
+          "role": "--updates",
+          "first_seen_ms": 258.921,
+          "last_seen_ms": 425.025
+        }
+      ],
+      "peak_rss_bytes": 184664064,
+      "write_ms": 2.835,
+      "first_busy_ms": 3.005,
+      "file_visible_ms": 306.223,
+      "passage_visible_ms": 465.349,
+      "idle_ms": 617.882,
+      "write_to_search_ms": 623.823,
+      "query_ms": 5.939,
+      "reader_ms": 5.567
+    },
+    {
+      "ordinal": 3,
+      "workers": [
+        {
+          "role": "--reader",
+          "first_seen_ms": 2.578,
+          "last_seen_ms": 601.798
+        },
+        {
+          "role": "--updates",
+          "first_seen_ms": 271.432,
+          "last_seen_ms": 399.313
+        }
+      ],
+      "peak_rss_bytes": 184025088,
+      "write_ms": 3.094,
+      "first_busy_ms": 3.315,
+      "file_visible_ms": 306.917,
+      "passage_visible_ms": 408.213,
+      "idle_ms": 611.452,
+      "write_to_search_ms": 618.039,
+      "query_ms": 6.584,
+      "reader_ms": 6.231
+    }
+  ],
+  "python_process_observed": false,
+  "service_ready_ms": 250.171,
+  "peak_rss_bytes": 178061312,
+  "index_ms": 57321.025,
+  "index_peak_rss_bytes": 62312448,
+  "filename_queries": 101,
+  "first_name_ms": 4.063,
+  "warm_name_median_ms": 0.427,
+  "warm_name_p95_ms": 0.502,
+  "cold_write_to_search_ms": 763.592,
+  "max_write_to_search_ms": 763.592,
+  "warm_write_to_search_ms": [
+    623.823,
+    618.039
+  ],
+  "all_under_5s": true
+}

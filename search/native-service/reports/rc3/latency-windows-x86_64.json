@@ -1,0 +1,98 @@
+{
+  "platform": "Windows",
+  "arch": "AMD64",
+  "service_sha256": "57b85213128467910e4ea348eddcb83d1b56f1466e4ad997e07f5578e8f2575d",
+  "name_only_files": 100000,
+  "folders": 100,
+  "poll_ms": 50,
+  "notes": [
+    {
+      "ordinal": 1,
+      "workers": [
+        {
+          "role": "--updates",
+          "first_seen_ms": 291.096,
+          "last_seen_ms": 447.269
+        },
+        {
+          "role": "--reader",
+          "first_seen_ms": 631.525,
+          "last_seen_ms": 759.695
+        }
+      ],
+      "peak_rss_bytes": 102809600,
+      "write_ms": 6.834,
+      "first_busy_ms": 7.011,
+      "file_visible_ms": 311.485,
+      "passage_visible_ms": 463.472,
+      "idle_ms": 615.246,
+      "write_to_search_ms": 780.336,
+      "query_ms": 165.086,
+      "reader_ms": 139.311
+    },
+    {
+      "ordinal": 2,
+      "workers": [
+        {
+          "role": "--reader",
+          "first_seen_ms": 2.969,
+          "last_seen_ms": 623.544
+        },
+        {
+          "role": "--updates",
+          "first_seen_ms": 288.57,
+          "last_seen_ms": 440.719
+        }
+      ],
+      "peak_rss_bytes": 185634816,
+      "write_ms": 3.585,
+      "first_busy_ms": 3.782,
+      "file_visible_ms": 310.204,
+      "passage_visible_ms": 462.734,
+      "idle_ms": 617.768,
+      "write_to_search_ms": 623.766,
+      "query_ms": 5.989,
+      "reader_ms": 5.657
+    },
+    {
+      "ordinal": 3,
+      "workers": [
+        {
+          "role": "--reader",
+          "first_seen_ms": 2.499,
+          "last_seen_ms": 605.537
+        },
+        {
+          "role": "--updates",
+          "first_seen_ms": 288.924,
+          "last_seen_ms": 415.003
+        }
+      ],
+      "peak_rss_bytes": 185069568,
+      "write_ms": 3.115,
+      "first_busy_ms": 3.305,
+      "file_visible_ms": 307.911,
+      "passage_visible_ms": 464.721,
+      "idle_ms": 617.775,
+      "write_to_search_ms": 624.407,
+      "query_ms": 6.629,
+      "reader_ms": 6.335
+    }
+  ],
+  "python_process_observed": false,
+  "service_ready_ms": 846.966,
+  "peak_rss_bytes": 184909824,
+  "index_ms": 150734.449,
+  "index_peak_rss_bytes": 63213568,
+  "filename_queries": 101,
+  "first_name_ms": 4.564,
+  "warm_name_median_ms": 0.489,
+  "warm_name_p95_ms": 0.587,
+  "cold_write_to_search_ms": 780.336,
+  "max_write_to_search_ms": 780.336,
+  "warm_write_to_search_ms": [
+    623.766,
+    624.407
+  ],
+  "all_under_5s": true
+}
