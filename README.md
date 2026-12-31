@@ -4,6 +4,8 @@
 <p align="center"><strong>For everyone who has ever saved a file as <code>final_FINAL_v7.pdf</code>.</strong></p>
 <p align="center"><a href="https://github.com/shaykashif/ShayFind/releases/tag/v0.1.0-beta">Download v0.1.0 Beta</a> · <a href="#install-the-beta">Install</a> · <a href="docs/performance.md">Benchmarks</a> · <a href="https://github.com/shaykashif/ShayFind/issues">Report a bug</a></p>
 
+> **Testing the Python-free release?** [Get 0.2.0-rc.1](RELEASE-CANDIDATE.md) for Windows, Apple Silicon and Linux. See [indexing speed, accuracy and memory](search/native-service/PHASE5.md). The downloads below are for the published beta.
+
 ![Windows demo of searching for a cabin by the lake, finding Cedar Cove.pdf and looking up Friday's 4 pm check-in on page two](docs/shayfind.gif)
 
 ## What do you remember?
