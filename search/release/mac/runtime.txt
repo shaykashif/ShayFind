@@ -1,0 +1,19 @@
+Bundled Apple Silicon runtime
+-----------------------------
+
+CPython 3.12.16 from Astral python-build-standalone, release 20261215.
+See runtime/lib/python3.12/LICENSE.txt and https://docs.python.org/3.12/license.html
+Developer tools, test suites, pip and standalone scripts are omitted.
+See search/requirements-macos-arm64.txt for wheel URLs and hashes.
+Wheel licenses, notices and metadata are included under
+runtime/lib/python3.12/site-packages/*.dist-info/. Additional notices
+for native dependencies are under licenses/.
+
+SQLCipher Community Edition by Zetetic LLC, with OpenSSL.
+https://www.zetetic.net/sqlcipher/license/
+https://www.openssl.org/
+See licenses/SQLCipher.txt and licenses/OpenSSL.txt.
+pypdfium2 © 2026 geisserml <geisserml@gmail.com> (Apache-2.0 OR BSD-3-Clause).
+See pypdfium2's wheel notices for PDFium and its dependencies.
+This software is based in part on the work of the Independent JPEG Group.
+This software is based in part on the work of the FreeType Team (https://freetype.org/).
