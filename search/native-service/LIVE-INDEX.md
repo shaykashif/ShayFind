@@ -1,38 +1,49 @@
-# ShayFind 0.2.0-rc.2 • Live indexing and memory
+# ShayFind 0.2.0-rc.3 • Live indexing and memory
 
-[Installation](../../RELEASE-CANDIDATE.md) · [Checksums](reports/live-index/SHA256SUMS.txt) · [Package audit](reports/live-index/audit.json) · [Build and test run](https://github.com/shaykashif/ShayFind/actions/runs/53032733456) · [Source](https://github.com/shaykashif/ShayFind/tree/024cf75b06dc4dcb035fa32bb5d6b29fc03a4163)
+[Installation](../../RELEASE-CANDIDATE.md) · [Checksums](reports/rc3/SHA256SUMS.txt) · [Package audit](reports/rc3/audit.json) · [Build and test run](https://github.com/shaykashif/ShayFind/actions/runs/53038871302) · [Source](https://github.com/shaykashif/ShayFind/tree/56145435263680c3d3ee414f8c9a388ec23527e0)
 
-**All eight Windows additions on clean runners were searchable in under 1.5 seconds** with 100,000 existing filenames. In the same-runner comparison the first new note went from 25.64 s to 0.81 s. The five-second test includes a successful content search.
+**All eight hosted Windows additions were searchable in 0.62–0.81 seconds** with 100,000 existing filenames. In the same-runner comparison the first new note went from 27.52 s to 0.79 s. The five-second test includes a successful content search.
 
 ## From saving a file to finding it
 
-All 12 release jobs passed. Each scale test starts with a fresh library of 100,000 empty .dat files. It checks 101 exact filename lookups, writes a small text note into an existing subfolder, then polls every 50 ms until the service is idle and a content query returns that note first. The tests run without a manual rescan. The repeated tests check the snippet and filename too. The first query starts the search process. Later queries reuse it.
+All 13 release checks passed. Each scale test starts with a fresh library of 100,000 empty .dat files. It checks 101 exact filename lookups, writes a small text note into an existing subfolder, then polls every 50 ms until the service is idle and a content query returns that note first. The tests run without a manual rescan. The repeated tests check the snippet and filename too. The first query starts the search process. Later queries reuse it.
 
 | Windows x64 · separate clean runners | First note | Second note | Third note |
 | --- | ---: | ---: | ---: |
-| [RC1, 100 folders](reports/live-index/latency-baseline.json) | 15.61 s | 15.53 s | 15.48 s |
-| [RC2, 100 folders](reports/live-index/latency-windows-x86_64.json) | 0.82 s | 0.63 s | 0.63 s |
-| [RC2, one subfolder](reports/live-index/latency-dense.json) | 0.77 s | 0.63 s | 1.49 s |
+| [RC1, 100 folders](reports/rc3/latency-baseline.json) | 15.61 s | 15.53 s | 15.48 s |
+| [RC3, 100 folders](reports/rc3/latency-windows-x86_64.json) | 0.78 s | 0.62 s | 0.62 s |
+| [RC3, one subfolder](reports/rc3/latency-dense.json) | 0.76 s | 0.62 s | 0.62 s |
 
 Each row above ran on its own Windows machine. In the [RC1 trace](https://github.com/shaykashif/ShayFind/actions/runs/53031181155), the passage appeared in 0.46 s. A late notification about the parent folder started another update worker, keeping the service busy until 15.41 s.
 
-RC2 recognizes the timestamp of a verified parent folder when its file just changed. It considers up to 64 recent parents and ignores entries older than three seconds. The service still scans a newly created folder even when it receives an event for one of its children. An independent folder hint now checks just that subtree. Renames, removals, missed notifications and ambiguous updates keep the full scan fallback.
+RC3 recognizes the timestamp of a verified parent folder when its file just changed. It considers up to 64 recent parents and ignores entries older than three seconds. A new folder is still scanned, even if a notification also names one of its children. An independent folder hint now checks just that subtree. Renames, removals, missed notifications and ambiguous updates keep the full scan fallback.
 
-The paired scale test uses 100 folders on each platform and runs RC1 before RC2 on the same machine. Creating and removing the test files is outside the timers. Each arrow shows RC1 → RC2.
+The paired scale test uses 100 folders on each platform and runs RC1 before RC3 on the same machine. Creating and removing the test files is outside the timers. Each arrow shows RC1 → RC3.
 
 | Platform | Index 100,000 filenames (s) | Warm filename p95 (ms) | New note searchable (s) |
 | --- | ---: | ---: | ---: |
-| Windows | 436.27 → 592.91 | 0.84 → 0.77 | 25.64 → 0.81 |
-| macOS | 25.60 → 25.15 | 0.30 → 0.45 | 0.87 → 0.84 |
-| Linux | 15.15 → 15.15 | 0.59 → 0.47 | 0.49 → 0.49 |
+| Windows | 299.94 → 148.68 | 0.74 → 0.73 | 27.52 → 0.79 |
+| macOS | 21.59 → 11.33 | 0.43 → 0.28 | 1.01 → 0.98 |
+| Linux | 30.90 → 15.40 | 0.52 → 0.41 | 0.50 → 0.50 |
 
-Scale reports · [Windows](reports/live-index/scale-windows-x86_64.json) · [macOS](reports/live-index/scale-macos-arm64.json) · [Linux](reports/live-index/scale-linux-x86_64.json)
+Scale reports · [Windows](reports/rc3/scale-windows-x86_64.json) · [macOS](reports/rc3/scale-macos-arm64.json) · [Linux](reports/rc3/scale-linux-x86_64.json)
 
-The first Windows catalog build took 36% longer in this pair. The [job log](https://github.com/shaykashif/ShayFind/actions/runs/53032733456/job/164215241358) accounts for 592.53 seconds in the full scan and 1 ms in encoding and writing document text. This workload has no passages to embed. Peak RSS across the Windows scale test, including the later live search, rose from 96.5 MB to 103.6 MB. The text workload below measures memory separately.
+## First-time indexing on Windows
 
-A [second paired run](https://github.com/shaykashif/ShayFind/actions/runs/53036479089) tested the packages in the opposite order. RC2 took 409.70 s to build the initial catalog against 321.88 s for RC1, a 27% increase. The [same measurements](reports/live-index/reverse-windows-x86_64.json) show 0.76 s for a new note on RC2 versus 15.76 s on RC1. Both pairs show a slower first import and faster live updates.
+The [earlier RC2 tests](https://github.com/shaykashif/ShayFind/blob/9b3b869bcf8f98349f893a1f56821ecf495fd5e7/search/native-service/LIVE-INDEX.md) found slower first imports in both run orders. On a new, empty root RC3 can skip storing a second set of every path and checking each name against a folder with no existing entries. It writes the first 200 entries promptly, then groups up to 2,048 at a time with a 1 MiB path budget. After an interrupted import, any existing rows trigger the full comparison. Live folder updates still keep a record of every path they visit.
 
-In an additional [local Windows run](reports/live-index/mixed-windows.json) using the same packaged service, the library contained 99,900 empty files and 100 generated Markdown documents with 2,000 indexed passages across 100 folders. Once the index was idle, the same three notes took 2.76 s, 0.88 s and 0.90 s to appear first by content and were also found by filename.
+Two separate Windows runners built fresh libraries from the same 100,000 filenames within each pair. These are the two orders, including the Windows measurement from the table above.
+
+| Run order | RC1 build | RC3 build | RC1 new note | RC3 new note |
+| --- | ---: | ---: | ---: | ---: |
+| [RC1 first](reports/rc3/scale-windows-x86_64.json) | 299.94 s | 148.68 s | 27.52 s | 0.79 s |
+| [RC3 first](reports/rc3/reverse-windows-x86_64.json) | 384.09 s | 201.78 s | 24.95 s | 0.81 s |
+
+RC3 reduced the Windows filename import time by 50.4% in the first pair and 47.5% in the second. Peak RSS for these filename tests, including the live query, stayed close to 103 MB for both packages. The text indexing results below use a separate workload.
+
+## Mixed Windows library
+
+The [local Windows run](reports/rc3/mixed-windows.json) used the same package with 99,900 empty files and 100 generated Markdown documents with 2,000 indexed passages across 100 folders. Once the index was idle, the same three notes took 1.04 s, 0.68 s and 0.63 s to appear first by content and were also found by filename.
 
 These timings describe new small notes in an idle library. A large existing text or photo index, a slow disk, a large document, OCR, a bulk import or a full rescan can take longer. The tests do not establish a five-second limit for every workload.
 
@@ -40,29 +51,27 @@ These timings describe new small notes in an idle library. A large existing text
 
 The comparison uses 118 documents with 11,280 passages. Each row pairs the two native packages on the same clean runner. Time runs from adding the folder until indexing finishes. Peak RSS is the largest sum of resident memory for the service and its children sampled every 50 ms during the workload, including searches. It can count shared pages twice and miss brief peaks. MB uses decimal units.
 
-| Platform | Index time (s) | Time saved | Peak RSS (MB) | Memory saved |
+| Platform | Index time (s) | Index time change | Peak RSS (MB) | Memory saved |
 | --- | ---: | ---: | ---: | ---: |
-| Windows | 108.29 → 103.53 | 4.4% | 377.9 → 246.2 | 34.9% |
-| macOS | 91.93 → 84.74 | 7.8% | 361.3 → 225.9 | 37.5% |
-| Linux | 59.24 → 56.68 | 4.3% | 364.1 → 232.3 | 36.2% |
+| Windows | 118.15 → 135.40 | 14.6% longer | 377.5 → 245.4 | 35.0% |
+| macOS | 88.95 → 83.32 | 6.3% shorter | 358.5 → 235.3 | 34.4% |
+| Linux | 87.24 → 85.87 | 1.6% shorter | 363.9 → 232.5 | 36.1% |
 
 Text indexing keeps the reusable CPU memory arena and stops caching a separate allocation plan for each input shape. Available workers take whole batches from a shared queue. Each batch still comes from one file with the same boundaries and passage order. Read-ahead for plain text stays within 16 files and 256 KiB combined. Writes retain their original order.
 
 | Platform | Index 512 notes (s) | Edit, rename and delete (s) | Append to a journal (s) | Warm text p95 (ms) |
 | --- | ---: | ---: | ---: | ---: |
-| Windows | 4.03 → 4.35 | 1.06 → 1.06 | 0.49 → 0.49 | 26.82 → 25.41 |
-| macOS | 2.11 → 2.21 | 0.52 → 0.51 | 0.33 → 0.30 | 14.75 → 15.55 |
-| Linux | 1.31 → 1.31 | 0.41 → 0.41 | 0.26 → 0.26 | 16.67 → 16.43 |
+| Windows | 4.23 → 4.66 | 1.06 → 1.06 | 0.50 → 0.50 | 26.95 → 30.91 |
+| macOS | 1.95 → 2.05 | 0.50 → 0.66 | 0.36 → 0.36 | 14.11 → 15.28 |
+| Linux | 2.28 → 2.08 | 0.61 → 0.51 | 0.26 → 0.26 | 18.57 → 18.10 |
 
-The edits and append timings include restarting the service and waiting for indexing to finish. Timing varies on hosted hardware. Each workload is a single paired run per platform. Small differences can reflect machine load, disk caches and polling.
-
-The single Windows run took 0.32 s longer on 512 short notes. A separate [20-run Windows comparison](https://github.com/shaykashif/ShayFind/actions/runs/53035482984) alternated RC1, RC2, RC2, RC1 five times on the same files, using a fresh profile each time. [Median indexing times](reports/live-index/short-windows-x86_64.json) were 3.86 s for RC1 and 3.90 s for RC2.
+In this Windows run, the 118-document import was 17.26 s slower and peak memory fell by 132 MB. The edits and append timings include restarting the service and waiting for indexing to finish. Timing varies on hosted hardware. Each text workload is a single paired run per platform. Small differences can reflect machine load, disk caches and polling.
 
 ## Search accuracy
 
-The same 120 frozen development queries were used for the published beta, RC1 and RC2. Counts are correct first hits / correct hits in the first five. No holdout data was accessed or used for tuning.
+The same 120 frozen development queries were used for the published beta, RC1 and RC3. Counts are correct first hits / correct hits in the first five. No holdout data was accessed or used for tuning.
 
-| Platform | 0.1.0 beta | RC1 | RC2 | Same graph replay vs RC1 |
+| Platform | 0.1.0 beta | RC1 | RC3 | Same graph replay vs RC1 |
 | --- | ---: | ---: | ---: | ---: |
 | Windows | 98 / 114 | 98 / 114 | 98 / 114 | 120 of 120 |
 | macOS | 98 / 114 | 98 / 114 | 98 / 114 | 120 of 120 |
@@ -70,7 +79,7 @@ The same 120 frozen development queries were used for the published beta, RC1 an
 
 File records, passages and vector bytes matched both controls on each platform. No previously correct top-one or top-five hit was lost. Approximate nearest-neighbor graphs built independently can change ordering. Replaying the same graph in each direction checks the full ranked responses independently of this variability. The short notes and journal also produced identical indexes after edits.
 
-Full comparisons · [Windows](reports/live-index/report-windows-x86_64.json) · [macOS](reports/live-index/report-macos-arm64.json) · [Linux](reports/live-index/report-linux-x86_64.json)
+Full comparisons · [Windows](reports/rc3/report-windows-x86_64.json) · [macOS](reports/rc3/report-macos-arm64.json) · [Linux](reports/rc3/report-linux-x86_64.json)
 
 ## Reproduce
 
