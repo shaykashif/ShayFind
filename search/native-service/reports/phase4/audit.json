@@ -1,0 +1,26 @@
+[
+  {
+    "archive": "ShayFind-native-linux-x86_64.tar.gz",
+    "sha256": "056855425c9a6b61321859d5727a0f5d7e11767c132a7011f5b69aae8f61f326",
+    "archive_bytes": 40772612,
+    "unpacked_bytes": 86318059,
+    "files": 643,
+    "binaries_checked": 7,
+    "model_sha256": {
+      "model_quantized.onnx": "afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1",
+      "tokenizer.json": "da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0"
+    }
+  },
+  {
+    "archive": "ShayFind-native-macos-arm64.zip",
+    "sha256": "a629ef98b143386d6c5c53206ebc559999e26ad3bca3bc61c9cdbfc6d62915ae",
+    "archive_bytes": 39889003,
+    "unpacked_bytes": 86071613,
+    "files": 603,
+    "binaries_checked": 5,
+    "model_sha256": {
+      "tokenizer.json": "da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0",
+      "model_quantized.onnx": "afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1"
+    }
+  }
+]

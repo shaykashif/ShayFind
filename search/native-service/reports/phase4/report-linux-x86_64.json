@@ -1,0 +1,99 @@
+{
+  "platform": "linux-x86_64",
+  "beta_sha256": "3b475f70a3d17b6392630530621ba5643e3dcc51596b533f17cb61f14b1abe68",
+  "fixture_sha256": "7091e2f4653a63d3f39d7c64ecaf33e5b91d6a3f06fe509fef6c6fbf19604bf3",
+  "queries": 120,
+  "beta_archive_bytes": 17145787,
+  "native_archive_bytes": 40772612,
+  "native_sha256": "056855425c9a6b61321859d5727a0f5d7e11767c132a7011f5b69aae8f61f326",
+  "ready_trials_ms": {
+    "beta": [
+      118.869,
+      118.722,
+      122.985,
+      117.921,
+      116.106,
+      122.151
+    ],
+    "native": [
+      10.884,
+      10.019,
+      11.054,
+      10.074,
+      10.757,
+      10.415
+    ]
+  },
+  "beta": {
+    "median_ready_ms": 118.796,
+    "service_ready_ms": 119.388,
+    "peak_rss_bytes": 310050816,
+    "index_ms": 188008.258,
+    "files": 118,
+    "passages": 11280,
+    "first_query_ms": 389.433,
+    "warm_median_ms": 24.531,
+    "warm_p95_ms": 31.489,
+    "top1": 98,
+    "top5": 114
+  },
+  "native": {
+    "median_ready_ms": 10.586,
+    "service_ready_ms": 11.208,
+    "peak_rss_bytes": 237006848,
+    "index_ms": 187907.241,
+    "files": 118,
+    "passages": 11280,
+    "first_query_ms": 183.357,
+    "warm_median_ms": 16.84,
+    "warm_p95_ms": 23.408,
+    "top1": 98,
+    "top5": 114
+  },
+  "identical_index": {
+    "files": true,
+    "passages": true,
+    "vectors": true
+  },
+  "identical_responses": 94,
+  "same_ordered_top1": 120,
+  "top1_changes": {
+    "lost": 0,
+    "gained": 0
+  },
+  "same_ordered_top5": 116,
+  "top5_changes": {
+    "lost": 0,
+    "gained": 0
+  },
+  "same_graph_replay": {
+    "beta": 120,
+    "native": 120
+  },
+  "rebuilds": {
+    "beta": [
+      {
+        "top1": 98,
+        "top5": 114,
+        "same_graph_replay": 120
+      },
+      {
+        "top1": 98,
+        "top5": 114,
+        "same_graph_replay": 120
+      }
+    ],
+    "native": [
+      {
+        "top1": 98,
+        "top5": 114,
+        "same_graph_replay": 120
+      },
+      {
+        "top1": 98,
+        "top5": 114,
+        "same_graph_replay": 120
+      }
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "defusedxml": 25604,
+  "flatbuffers": 30962,
+  "numkong": 10580244,
+  "numpy": 16399483,
+  "onnxruntime": 17244912,
+  "packaging": 140049,
+  "pillow": 7144542,
+  "protobuf": 360691,
+  "pypdfium2": 4119549,
+  "sqlcipher3": 7221012,
+  "tokenizers": 3274982,
+  "tqdm": 80326,
+  "typing-extensions": 45571,
+  "usearch": 2354614,
+  "watchdog": 116071,
+  "certifi": 127913,
+  "cpython-3.12.16": 31010528
+}

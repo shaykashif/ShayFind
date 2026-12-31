@@ -1,0 +1,2 @@
+056855425c9a6b61321859d5727a0f5d7e11767c132a7011f5b69aae8f61f326  ShayFind-native-linux-x86_64.tar.gz
+a629ef98b143386d6c5c53206ebc559999e26ad3bca3bc61c9cdbfc6d62915ae  ShayFind-native-macos-arm64.zip

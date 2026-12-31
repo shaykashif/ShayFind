@@ -1,0 +1,99 @@
+{
+  "platform": "linux-x86_64",
+  "beta_sha256": "3b475f70a3d17b6392630530621ba5643e3dcc51596b533f17cb61f14b1abe68",
+  "fixture_sha256": "7091e2f4653a63d3f39d7c64ecaf33e5b91d6a3f06fe509fef6c6fbf19604bf3",
+  "queries": 120,
+  "beta_archive_bytes": 17145787,
+  "native_archive_bytes": 40769655,
+  "native_sha256": "ae979a67d6d8ada11797ea25e77d09e4582e4573fb1b62f16a81fed878f1fcb0",
+  "ready_trials_ms": {
+    "beta": [
+      112.862,
+      699.214,
+      108.212,
+      106.837,
+      108.261,
+      107.362
+    ],
+    "native": [
+      10.351,
+      9.56,
+      9.771,
+      9.766,
+      10.603,
+      9.674
+    ]
+  },
+  "beta": {
+    "median_ready_ms": 108.237,
+    "service_ready_ms": 108.304,
+    "peak_rss_bytes": 313737216,
+    "index_ms": 100533.542,
+    "files": 118,
+    "passages": 11280,
+    "first_query_ms": 343.462,
+    "warm_median_ms": 21.894,
+    "warm_p95_ms": 28.392,
+    "top1": 98,
+    "top5": 114
+  },
+  "native": {
+    "median_ready_ms": 9.768,
+    "service_ready_ms": 10.724,
+    "peak_rss_bytes": 210518016,
+    "index_ms": 96998.587,
+    "files": 118,
+    "passages": 11280,
+    "first_query_ms": 170.178,
+    "warm_median_ms": 15.018,
+    "warm_p95_ms": 21.33,
+    "top1": 98,
+    "top5": 114
+  },
+  "identical_index": {
+    "files": true,
+    "passages": true,
+    "vectors": true
+  },
+  "identical_responses": 90,
+  "same_ordered_top1": 120,
+  "top1_changes": {
+    "lost": 0,
+    "gained": 0
+  },
+  "same_ordered_top5": 119,
+  "top5_changes": {
+    "lost": 0,
+    "gained": 0
+  },
+  "same_graph_replay": {
+    "beta": 120,
+    "native": 120
+  },
+  "rebuilds": {
+    "beta": [
+      {
+        "top1": 98,
+        "top5": 114,
+        "same_graph_replay": 120
+      },
+      {
+        "top1": 98,
+        "top5": 114,
+        "same_graph_replay": 120
+      }
+    ],
+    "native": [
+      {
+        "top1": 98,
+        "top5": 114,
+        "same_graph_replay": 120
+      },
+      {
+        "top1": 98,
+        "top5": 114,
+        "same_graph_replay": 120
+      }
+    ]
+  }
+}
