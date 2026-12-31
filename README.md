@@ -1,30 +1,86 @@
-# ShayFind
+<p align="center"><img src="search/desktop/Brand.png" width="88" alt="ShayFind pixel portrait"></p>
 
-[![Windows and Mac checks](https://github.com/shaykashif/ShayFind/actions/workflows/validate.yml/badge.svg)](https://github.com/shaykashif/ShayFind/actions/workflows/validate.yml)
+<h1 align="center">ShayFind</h1>
+<p align="center"><strong>For everyone who has ever saved a file as <code>final_FINAL_v7.pdf</code>.</strong></p>
+<p align="center"><a href="https://github.com/shaykashif/ShayFind/releases/tag/v0.1.0-beta">Download v0.1.0 Beta</a> · <a href="#install-the-beta">Install</a> · <a href="docs/performance.md">Benchmarks</a> · <a href="https://github.com/shaykashif/ShayFind/issues">Report a bug</a></p>
 
-Find a document by what you remember about it, search photos by description, or ask a question and see the relevant passage in your files. ShayFind indexes only folders you choose. Searches, indexing and inference run on your computer.
+![Windows demo of searching for a cabin by the lake, finding Cedar Cove.pdf and looking up Friday's 4 pm check-in on page two](docs/shayfind.gif)
 
-## Try the release candidates
+*Windows demo with fictional files and scripted results. Click the little face in the app to go home.*
 
-These test builds lack publisher signatures. Review the source and verify the SHA-256 sidecar before running a download.
+## What do you remember?
 
-For a self-contained **ShayFind.app** on Apple Silicon (macOS 14+), download the test artifact from a successful [Mac build](https://github.com/shaykashif/ShayFind/actions/workflows/mac.yml). Extract both ZIPs and drag the app into Applications. It has an ad hoc signature only. Gatekeeper may block it until a [signed and notarized release](SIGNING.md) is available.
+| You remember… | Try this |
+| --- | --- |
+| The trip, somewhere near a lake | Type `cabin by the lake` in **Files**. |
+| A check-in time buried in a PDF | Ask `When can we check in?` in **Answers** on Windows or **Questions** on Mac and Linux. Read the source passage and page number. |
+| A yellow kayak at sunset | Add **Photos** from **Models** and describe the picture. |
+| The meeting where someone mentioned a deadline | Add **Recordings** and search for the words you heard. Look for the timestamp. |
 
-| Platform | Download | First launch |
+**Your files stay on your computer.** Choose which folders to index. ShayFind stores an encrypted local catalog and runs searches and model inference on your machine. Text search works without a chatbot. Install extra models only when you want them.
+
+## How fast?
+
+In a 500-file test, ShayFind’s filename engine took **0.76 ms** for the median lookup. Windows Search took **11.22 ms** using its indexed prefix query. That’s about 10.5 ms saved per lookup on this machine.
+
+We checked 200 unique queries after warmup. These timings compare an in-process search with the Windows Search service over OLE DB. They exclude the UI and indexing. We haven’t timed File Explorer or Finder end to end. [See p95, limitations and the test script](docs/performance.md).
+
+## Install the beta
+
+| Your computer | Download | What's inside |
 | --- | --- | --- |
-| Windows 11 x64 | [Core ZIP](https://github.com/shaykashif/ShayFind/raw/refs/heads/main/runs/ShayFind-Core-Windows-x64.zip) · [SHA-256](runs/ShayFind-Core-Windows-x64.zip.sha256) | Extract the entire folder, open ShayFind.exe and review the runtime terms. |
-| Apple Silicon macOS 14+ and Linux x86-64 | [Launcher archive](https://github.com/shaykashif/ShayFind/raw/refs/heads/main/runs/ShayFind-Core-macOS-Linux.tar.gz) · [SHA-256](runs/ShayFind-Core-macOS-Linux.tar.gz.sha256) | Extract the folder. Open ShayFind.command on Mac or run ./ShayFind.sh in a Linux desktop terminal. |
+| Windows 11 x64 | [Windows ZIP · 68.8 MB](https://github.com/shaykashif/ShayFind/releases/download/v0.1.0-beta/ShayFind-Windows-x64.zip) | Portable desktop app with its runtime |
+| macOS 14+ on Apple Silicon | [Mac ZIP · 72.8 MB](https://github.com/shaykashif/ShayFind/releases/download/v0.1.0-beta/ShayFind-macOS-arm64.zip) | Self-contained ShayFind.app |
+| Linux x86-64 | [Linux archive · 17.1 MB](https://github.com/shaykashif/ShayFind/releases/download/v0.1.0-beta/ShayFind-Linux-x86_64.tar.gz) | Launcher with a one-time online setup |
 
-Windows and the self-contained Mac app include their runtimes. The Mac and Linux launcher archive installs verified dependencies on first launch. Mac and Linux use a separate Tk interface and require a passphrase for the encrypted index. Save your passphrase somewhere safe.
+**Unsigned beta.** Windows may show a SmartScreen warning. The Mac app has an ad hoc test signature only, with no Developer ID or Apple notarization. Gatekeeper may block it. Check the source and only open software you trust. Follow [Apple’s guidance](https://support.apple.com/en-us/102445) and your device policy. Leave system protections enabled.
 
-Choose **Add a folder**, then try a filename or a sentence. **Questions** shows passages with sources. Use **Models** for optional photo, recording, language and assistant downloads. Click the portrait to go Home.
+### Check your download
 
-## Build from source
+Get [SHA256SUMS.txt](https://github.com/shaykashif/ShayFind/releases/download/v0.1.0-beta/SHA256SUMS.txt) and your platform archive from this release. Run the matching command from your downloads folder and compare the entire hash with the line for your filename, ignoring capitalization. Stop if they differ. A checksum detects a changed download. It cannot establish publisher identity.
 
-- Windows developers can run `python -I search/build.py --install --test` with Python 3.12, uv and the .NET 10 SDK. This provisions the development models.
-- Mac and Linux developers can run `python3.12 search/prepare_text.py mini` followed by `sh search/ShayFind.command --check`. Omit `--check` to open the desktop.
-- See the [build guide](search/README.md) and [portable setup instructions](search/release/PORTABLE.txt). Private evaluation data and personal libraries are excluded.
+| Platform | Command |
+| --- | --- |
+| Windows PowerShell | `(Get-FileHash .\ShayFind-Windows-x64.zip -Algorithm SHA256).Hash` |
+| Mac Terminal | `shasum -a 256 ShayFind-macOS-arm64.zip` |
+| Linux Terminal | `sha256sum ShayFind-Linux-x86_64.tar.gz` |
+
+### Windows
+
+Right-click the ZIP, choose **Extract All**, then open **ShayFind.exe** inside the extracted ShayFind folder. Keep all files together. Review the runtime terms on first launch. Press **Ctrl+Alt+Space** to bring search back. Check the title bar for the shortcut if another app already uses it.
+
+### Mac
+
+Double-click the ZIP in Finder. Drag **ShayFind.app** to Applications and open it. This build requires an M-series Mac. It includes the search runtime and model. Allow access to the folders you choose when macOS asks.
+
+### Linux
+
+Use a graphical session with X11 or XWayland, glibc 2.28+, curl, tar, CA certificates, Tk libraries and xdg-utils. We tested Ubuntu 24.04. In a fresh folder containing the archive, run
+
+```sh
+tar -xzf ShayFind-Linux-x86_64.tar.gz
+cd ShayFind
+./ShayFind.sh
+```
+
+Keep the extracted folder. The launcher downloads verified dependencies on first run. Budget about 117 MB total including the archive if it also needs Python. Later launches work offline. For a setup check, run `./ShayFind.sh --check`.
+
+### Your first search
+
+On Mac and Linux, create a library passphrase of at least ten characters and store it safely. There is no recovery option. These builds use standard desktop controls. The glass interface, tray and global shortcut are Windows features.
+
+Choose **Add a folder** and start with a small local folder. Names appear first. Give the index time to read the contents, then type a few words you remember. Select a match and press **Enter**. Open **Models** for optional photo, recording, language and assistant downloads.
+
+## Under the hood
+
+[![Windows, Mac and Linux checks](https://github.com/shaykashif/ShayFind/actions/workflows/validate.yml/badge.svg)](https://github.com/shaykashif/ShayFind/actions/workflows/validate.yml) [![Mac app](https://github.com/shaykashif/ShayFind/actions/workflows/mac.yml/badge.svg)](https://github.com/shaykashif/ShayFind/actions/workflows/mac.yml)
+
+- **Windows** · Use Python 3.12, uv and the .NET 10 SDK. Run `python -I search/build.py --install --test` to provision the development models and run the tests.
+- **Mac and Linux** · Run `python3.12 search/prepare_text.py mini` followed by `sh search/ShayFind.command --check`. Omit `--check` to open the desktop.
+- [Build and usage guide](search/README.md) · [Launcher details](search/release/PORTABLE.txt) · [Mac app workflow](.github/workflows/mac.yml) · [Signing guide](SIGNING.md)
+
+Found a weird result? Share your OS, what you searched for and what you expected. Use made-up filenames and remove personal details before [opening an issue](https://github.com/shaykashif/ShayFind/issues).
 
 ## License
 
-ShayFind is part of the free and open-source ShayTools suite. The original application code is [MIT licensed](LICENSE). Third-party software, models and data retain their respective licenses. See the bundled notices, [Windows runtime terms](search/release/WINDOWS-RUNTIME.txt) and [optional model credits](search/release/OPTIONAL-MODELS.txt).
+ShayFind is part of the free and open-source ShayTools suite. The original app code uses the [MIT license](LICENSE). Third-party software, models and data keep their respective licenses. See the bundled notices, [Windows runtime terms](search/release/WINDOWS-RUNTIME.txt) and [optional model credits](search/release/OPTIONAL-MODELS.txt).
