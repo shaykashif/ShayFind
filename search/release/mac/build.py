@@ -45,7 +45,10 @@ def build(output, work):
             if rel.suffix in (".command", ".sh") or rel.name.startswith("requirements-linux"):
                 continue
             if rel.parts[0] == "search":
-                if (ROOT / rel).read_bytes() != archive.extractfile(member).read():
+                source, packaged = (ROOT / rel).read_bytes(), archive.extractfile(member).read()
+                if rel.suffix in {".json", ".txt", ".py"}:
+                    source, packaged = (b.replace(b"\r\n", b"\n") for b in (source, packaged))
+                if source != packaged:
                     raise ValueError(f"Stale launcher resource {rel}")
             if rel.name == "README.txt":
                 continue
