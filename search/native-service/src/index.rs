@@ -3,7 +3,7 @@ use crate::{names, text, walker};
 use anyhow::{Context, Result, ensure};
 use regex::Regex;
 use sha2::{Digest, Sha256};
-use shay_embedding::Encoder;
+use shay_embedding::{BATCH_SIZE, Encoder};
 use shay_store::rusqlite::{Connection, params};
 use std::{
     fs::File,
@@ -119,6 +119,7 @@ fn hint(path: &Path) -> &'static str {
 static CAMEL: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?:^|[^\pL\pN_])([A-Za-z]*[a-z][A-Z][\pL\pN_]*)").unwrap());
 
+#[derive(Clone)]
 struct Item {
     id: i64,
     path: PathBuf,
@@ -139,6 +140,8 @@ struct Indexer<'a> {
     app: &'a Path,
     model: Option<PathBuf>,
     encoder: Option<Encoder>,
+    helper: Option<Encoder>,
+    parallel: bool,
     media: crate::media::Media<'a>,
 }
 
@@ -146,28 +149,158 @@ fn bytes(v: Vec<f32>) -> Vec<u8> {
     v.into_iter().flat_map(f32::to_le_bytes).collect()
 }
 
+struct Prepared {
+    row: Item,
+    preserve: bool,
+    digest: [u8; 32],
+    parts: Vec<crate::media::Part>,
+    gap: Option<&'static str>,
+    deferred: bool,
+    inputs: Vec<String>,
+}
+
+type Vectors = Vec<Vec<f32>>;
+
+struct Job<'a> {
+    input: &'a [String],
+    output: Result<Vectors>,
+}
+
+fn jobs<'a>(files: impl Iterator<Item = &'a [String]>) -> Vec<Job<'a>> {
+    // Dynamic quantization sees all tokens in one batch. Never pack together
+    // short files or rebalance a partial batch to occupy a second worker.
+    files
+        .flat_map(|file| file.chunks(BATCH_SIZE))
+        .map(|input| Job {
+            input,
+            output: Ok(Vec::new()),
+        })
+        .collect()
+}
+
+fn process(encoder: &mut Encoder, work: &mut [Job]) {
+    for job in work {
+        job.output = encoder.embed(job.input).and_then(|v| {
+            ensure!(v.len() == job.input.len(), "missing embeddings");
+            Ok(v)
+        });
+    }
+}
+
 impl Indexer<'_> {
-    fn embed(
+    fn encode(&mut self, work: &mut [Job]) -> Result<()> {
+        if work.is_empty() {
+            return Ok(());
+        }
+        let model = self.model.as_deref().context("missing model")?;
+        let runtime = shay_embedding::runtime(self.app);
+        let threads = if self.parallel {
+            2
+        } else {
+            std::thread::available_parallelism()
+                .map_or(1, usize::from)
+                .min(5)
+        };
+        if self.encoder.is_none() {
+            self.encoder = Some(Encoder::for_index(model, &runtime, threads)?);
+        }
+        let primary = self.encoder.as_mut().unwrap();
+        if self.parallel && work.len() > 1 {
+            if self.helper.is_none() {
+                self.helper = Encoder::for_index(model, &runtime, threads).ok();
+                self.parallel = self.helper.is_some();
+            }
+            if let Some(helper) = &mut self.helper {
+                let (left, right) = work.split_at_mut(work.len().div_ceil(2));
+                std::thread::scope(|scope| {
+                    let spawned =
+                        std::thread::Builder::new().spawn_scoped(scope, || process(helper, right));
+                    process(primary, left);
+                    if let Ok(handle) = spawned {
+                        handle
+                            .join()
+                            .map_err(|_| anyhow::anyhow!("index encoder failed"))?;
+                    } else {
+                        return Ok(false);
+                    }
+                    Ok::<_, anyhow::Error>(true)
+                })
+                .and_then(|done| {
+                    if !done {
+                        process(primary, right);
+                    }
+                    Ok(())
+                })?;
+                return Ok(());
+            }
+        }
+        process(primary, work);
+        Ok(())
+    }
+
+    fn flush(
         &mut self,
-        path: &Path,
-        bodies: impl Iterator<Item = impl AsRef<str>>,
-    ) -> Result<Vec<Vec<f32>>> {
-        let Some(model) = &self.model else {
-            return Ok(vec![]);
+        db: &mut Connection,
+        queue: &mut Vec<Prepared>,
+        outcome: &mut u8,
+    ) -> Result<()> {
+        if queue.is_empty() {
+            return Ok(());
+        }
+        let mut batches = jobs(queue.iter().map(|file| file.inputs.as_slice()));
+        // If the runtime cannot load, leave each failed file eligible for retry.
+        let init = self.encode(&mut batches);
+        let mut outputs = batches.into_iter().map(|b| b.output);
+        let results: Vec<Result<Vectors>> = queue
+            .iter()
+            .map(|file| {
+                let mut vectors = Vec::with_capacity(file.inputs.len());
+                let mut status = Ok(());
+                for batch in outputs
+                    .by_ref()
+                    .take(file.inputs.len().div_ceil(BATCH_SIZE))
+                {
+                    match batch {
+                        Ok(v) => vectors.extend(v),
+                        Err(e) => status = Err(e),
+                    }
+                }
+                if !file.inputs.is_empty() {
+                    if let Err(e) = &init {
+                        return Err(anyhow::anyhow!("{e:#}"));
+                    }
+                }
+                status.map(|_| vectors)
+            })
+            .collect();
+        for (file, result) in queue.drain(..).zip(results) {
+            let Prepared {
+                row,
+                preserve,
+                parts,
+                gap,
+                deferred,
+                digest,
+                ..
+            } = file;
+            if let Err(e) = result.and_then(|embeddings| {
+                Self::write(db, &row, parts, gap, deferred, digest, embeddings)
+            }) {
+                failed(db, &row, preserve, e)?;
+                *outcome |= PARTIAL;
+            }
+        }
+        Ok(())
+    }
+
+    fn inputs(&self, path: &Path, bodies: impl Iterator<Item = impl AsRef<str>>) -> Vec<String> {
+        if self.model.is_none() {
+            return vec![];
         };
         let name = names::expand(path.file_name().unwrap().to_str().unwrap());
-        let inputs: Vec<_> = bodies
+        bodies
             .map(|s| format!("{} {}\n{}", hint(path), name, names::expand(s.as_ref())))
-            .collect();
-        if inputs.is_empty() {
-            return Ok(vec![]);
-        }
-        if self.encoder.is_none() {
-            self.encoder = Some(Encoder::new(model, &shay_embedding::runtime(&self.app))?);
-        }
-        let embeddings = self.encoder.as_mut().unwrap().embed(&inputs)?;
-        ensure!(embeddings.len() == inputs.len(), "missing embeddings");
-        Ok(embeddings)
+            .collect()
     }
 
     fn reembed(&mut self, db: &mut Connection, row: &Item) -> Result<()> {
@@ -181,7 +314,13 @@ impl Indexer<'_> {
                 Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
             })?
             .collect::<Result<Vec<_>, _>>()?;
-        let embeddings = self.embed(&row.path, parts.iter().map(|(_, s)| s))?;
+        let texts = self.inputs(&row.path, parts.iter().map(|(_, s)| s));
+        let mut batches = jobs(std::iter::once(texts.as_slice()));
+        self.encode(&mut batches)?;
+        let mut embeddings = Vec::with_capacity(texts.len());
+        for batch in batches {
+            embeddings.extend(batch.output?);
+        }
         ensure!(unchanged(&row.path, row.size, row.time), "file changed");
         let tx = db.transaction()?;
         let updated = tx.execute(
@@ -209,19 +348,19 @@ impl Indexer<'_> {
         Ok(())
     }
 
-    fn index_one(
+    fn prepare(
         &mut self,
         db: &mut Connection,
         row: &Item,
         kind: &str,
         ready: i64,
         preserve: &mut bool,
-    ) -> Result<()> {
+    ) -> Result<Option<Prepared>> {
         let path = &row.path;
         ensure!(unchanged(path, row.size, row.time), "stale file");
         if ready == 3 {
             *preserve = true;
-            return self.reembed(db, row);
+            return self.reembed(db, row).map(|_| None);
         }
         let plain = names::plain(path);
         let mut file = File::open(path)?;
@@ -255,13 +394,13 @@ impl Indexer<'_> {
                 if db.prepare_cached("SELECT EXISTS(SELECT 1 FROM parts p WHERE file=? AND body<>'' AND NOT EXISTS
                     (SELECT 1 FROM vectors WHERE part=p.id AND space='text'))")?
                     .query_row([row.id],|r|r.get::<_,bool>(0))? {
-                    return self.reembed(db,row);
+                    return self.reembed(db, row).map(|_| None);
                 }
                 db.execute(
                     "UPDATE files SET ready=1 WHERE id=? AND modified=? AND size=?",
                     params![row.id, row.time, row.size],
                 )?;
-                return Ok(());
+                return Ok(None);
             }
         }
         let parts = if plain {
@@ -278,7 +417,29 @@ impl Indexer<'_> {
             .map(|p| &p.text)
             .filter(|s| !s.trim().is_empty());
         let deferred = self.model.is_none() && bodies.clone().next().is_some();
-        let mut embeddings = self.embed(path, bodies)?.into_iter();
+        let inputs = self.inputs(path, bodies);
+        Ok(Some(Prepared {
+            row: row.clone(),
+            preserve: *preserve,
+            digest: digest.into(),
+            parts,
+            gap,
+            deferred,
+            inputs,
+        }))
+    }
+
+    fn write(
+        db: &mut Connection,
+        row: &Item,
+        parts: Vec<crate::media::Part>,
+        gap: Option<&'static str>,
+        deferred: bool,
+        digest: [u8; 32],
+        embeddings: Vectors,
+    ) -> Result<()> {
+        let path = &row.path;
+        let mut embeddings = embeddings.into_iter();
         ensure!(unchanged(path, row.size, row.time), "file changed");
         let tx = db.transaction()?;
         let changed = tx.execute(
@@ -331,6 +492,23 @@ impl Indexer<'_> {
     }
 }
 
+fn failed(db: &mut Connection, row: &Item, preserve: bool, err: anyhow::Error) -> Result<()> {
+    let id = row.id;
+    if std::env::var_os("SHAYFIND_NATIVE_DEBUG").is_some() {
+        eprintln!("index {id}: {err:#}");
+    }
+    let tx = db.transaction()?;
+    if preserve && unchanged(&row.path, row.size, row.time) {
+        tx.execute("UPDATE files SET ready=-1 WHERE id=?", [id])?;
+    } else {
+        tx.execute("DELETE FROM parts WHERE file=?", [id])?;
+        tx.execute("DELETE FROM pending_packs WHERE file=?", [id])?;
+        tx.execute("UPDATE files SET digest=NULL,ready=-1 WHERE id=?", [id])?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
 pub const PARTIAL: u8 = 4;
 
 pub fn run(home: &Path, app: &Path) -> Result<u8> {
@@ -352,9 +530,14 @@ pub fn run(home: &Path, app: &Path) -> Result<u8> {
             outcome |= PARTIAL;
         }
     }
+    let model = text_model(&db, home, app)?;
+    let parallel = model.as_ref().is_some_and(|m| m.ends_with("mini"))
+        && std::thread::available_parallelism().is_ok_and(|n| n.get() >= 3);
     let mut indexer = Indexer {
         app,
-        model: text_model(&db, home, app)?,
+        model,
+        helper: None,
+        parallel,
         encoder: None,
         media: crate::media::Media::new(home, app),
     };
@@ -385,29 +568,54 @@ pub fn run(home: &Path, app: &Path) -> Result<u8> {
         if batch.is_empty() {
             break;
         }
+        let mut queue = Vec::with_capacity(16);
         for (row, kind, ready) in batch {
+            // Limit read-ahead to 256 KiB of ordinary text. Never queue
+            // multiple large documents, decoded photos or recordings.
+            let small = row.size <= 16384 && names::plain(&row.path) && ready != 3;
+            if !small || queue.len() == 16 {
+                indexer.flush(&mut db, &mut queue, &mut outcome)?;
+            }
             (size, id) = (row.size, row.id);
             let mut preserve = false;
             if !names::plain(&row.path) && (kind == "other" || text_only) {
                 db.execute("UPDATE files SET ready=1 WHERE id=?", [id])?;
-            } else if let Err(err) = indexer.index_one(&mut db, &row, &kind, ready, &mut preserve) {
-                if std::env::var_os("SHAYFIND_NATIVE_DEBUG").is_some() {
-                    eprintln!("index {id}: {err:#}");
+            } else {
+                match indexer.prepare(&mut db, &row, &kind, ready, &mut preserve) {
+                    Ok(Some(file)) => queue.push(file),
+                    Ok(None) => (),
+                    Err(err) => {
+                        failed(&mut db, &row, preserve, err)?;
+                        outcome |= PARTIAL;
+                    }
                 }
-                let tx = db.transaction()?;
-                if preserve && unchanged(&row.path, row.size, row.time) {
-                    tx.execute("UPDATE files SET ready=-1 WHERE id=?", [id])?;
-                } else {
-                    tx.execute("DELETE FROM parts WHERE file=?", [id])?;
-                    tx.execute("DELETE FROM pending_packs WHERE file=?", [id])?;
-                    tx.execute("UPDATE files SET digest=NULL,ready=-1 WHERE id=?", [id])?;
-                }
-                tx.commit()?;
-                outcome |= PARTIAL;
+            }
+            if !small {
+                indexer.flush(&mut db, &mut queue, &mut outcome)?;
             }
         }
+        indexer.flush(&mut db, &mut queue, &mut outcome)?;
     }
     drop(indexer);
     crate::neighbors::persist(&db)?;
     Ok(outcome)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn parallel_schedule_preserves_quantization_groups() {
+        let files =
+            [0, 1, 12, 13, 24, 25].map(|n| (0..n).map(|x| x.to_string()).collect::<Vec<_>>());
+        let work = jobs(files.iter().map(Vec::as_slice));
+        assert_eq!(
+            work.iter().map(|j| j.input.len()).collect::<Vec<_>>(),
+            [1, 12, 12, 1, 12, 12, 12, 12, 1]
+        );
+        assert_eq!(
+            work.iter().map(|j| j.input[0].as_str()).collect::<Vec<_>>(),
+            ["0", "0", "0", "12", "0", "12", "0", "12", "24"]
+        );
+    }
 }

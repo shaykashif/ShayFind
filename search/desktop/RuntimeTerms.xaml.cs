@@ -19,7 +19,9 @@ internal partial class RuntimeTerms : Window
     internal static bool Ready()
     {
         var root = AppContext.BaseDirectory;
+#if !SHAYFIND_NATIVE
         if (!Directory.Exists(Path.Combine(root, "python"))) return true;
+#endif
         var profile = Environment.GetEnvironmentVariable("SHAYFIND_TEST_HOME")
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ShayFind");
         return Confirm(profile, File.ReadAllText(Path.Combine(root, "WINDOWS-RUNTIME.txt"), Encoding.UTF8),

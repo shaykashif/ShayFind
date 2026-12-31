@@ -119,8 +119,13 @@ internal sealed class TrayHost : Forms.NativeWindow, IDisposable
     internal static int Run(bool test = false)
     {
         if (test && Environment.GetEnvironmentVariable("SHAYFIND_TEST_HOME") == null) return 2;
+#if SHAYFIND_NATIVE
+        var showEvent = Program.TextOnly ? @"Local\ShayFind.TextPreview.Show" : @"Local\ShayFind.NativeV3.Show";
+#else
+        const string showEvent = @"Local\ShayFind.Show";
+#endif
         using var show = new EventWaitHandle(false, EventResetMode.AutoReset,
-            test ? null : @"Local\ShayFind.Show", out var created);
+            test ? null : showEvent, out var created);
         if (!created) { show.Set(); return 0; }
         using var control = new Forms.Control();
         control.CreateControl();
@@ -133,12 +138,12 @@ internal sealed class TrayHost : Forms.NativeWindow, IDisposable
         using var icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
 #endif
         using var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("Show ShayFind", null, (_, _) => host.Show(false));
+        menu.Items.Add("Show " + Program.AppName, null, (_, _) => host.Show(false));
         menu.Items.Add("Exit", null, (_, _) => Forms.Application.ExitThread());
         using var tray = new Forms.NotifyIcon
         {
             Icon = icon, ContextMenuStrip = menu, Visible = !test,
-            Text = host.shortcut == null ? "ShayFind" : $"ShayFind   •   {host.shortcut}"
+            Text = host.shortcut == null ? Program.AppName : $"{Program.AppName}   •   {host.shortcut}"
         };
         tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) host.Show(false); };
         var wake = ThreadPool.RegisterWaitForSingleObject(show,

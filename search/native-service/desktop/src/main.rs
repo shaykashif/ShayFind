@@ -463,9 +463,7 @@ impl Desktop {
                 });
             }
             ui.collapsing("Model licenses and terms", |ui| {
-                ui.label(include_str!(
-                    "../../../../search/release/OPTIONAL-MODELS.txt"
-                ));
+                ui.label(include_str!("../../OPTIONAL-MODELS.txt"));
             });
         });
     }

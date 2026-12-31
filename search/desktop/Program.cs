@@ -13,6 +13,13 @@ namespace ShayFind;
 
 internal static class Program
 {
+#if SHAYFIND_NATIVE
+    internal static bool TextOnly { get; } = File.Exists(Path.Combine(AppContext.BaseDirectory, "TEXT-ONLY.txt"));
+#else
+    internal static bool TextOnly => false;
+#endif
+    internal static string AppName => TextOnly ? "ShayFind · Text preview" : "ShayFind";
+
     [DllImport("user32.dll")]
     private static extern bool RegisterHotKey(nint window, int id, int modifiers, int key);
     [DllImport("user32.dll")]
@@ -26,20 +33,24 @@ internal static class Program
     }
     internal static bool UnregisterShortcut(nint window) => UnregisterHotKey(window, 1);
 
-    // Python looks for these imports alongside pythonw.exe and in System32.
+    // The native service uses the app folder. Python uses its own executable folder.
     // NumPy's privately named runtime cannot satisfy the other native wheels.
-    internal static string? MissingRuntime(string python, string system, Func<string, bool> exists)
+    internal static string? MissingRuntime(string folder, string system, Func<string, bool> exists)
     {
         foreach (var file in new[] { "msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll" })
-            if (!exists(Path.Combine(python, file)) && !exists(Path.Combine(system, file))) return file;
+            if (!exists(Path.Combine(folder, file)) && !exists(Path.Combine(system, file))) return file;
         return null;
     }
 
     private static bool RuntimeReady()
     {
-        var python = Path.Combine(AppContext.BaseDirectory, "python");
-        if (!Directory.Exists(python)) return true; // Developer build uses the project environment.
-        var missing = MissingRuntime(python, Environment.SystemDirectory, File.Exists);
+#if SHAYFIND_NATIVE
+        var folder = AppContext.BaseDirectory;
+#else
+        var folder = Path.Combine(AppContext.BaseDirectory, "python");
+#endif
+        if (!Directory.Exists(folder)) return true; // Developer build uses the project environment.
+        var missing = MissingRuntime(folder, Environment.SystemDirectory, File.Exists);
         if (missing == null) return true;
         const string instructions = "https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist";
         var choice = Forms.MessageBox.Show(
@@ -62,6 +73,13 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+#if SHAYFIND_NATIVE
+        // The migration preview must never convert the user's beta catalog.
+        if (args.Length == 0)
+            Environment.SetEnvironmentVariable("SHAYFIND_TEST_HOME",
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    TextOnly ? "ShayFind-TextPreview" : "ShayFind-NativeV3"));
+#endif
         if (args.Length == 1 && args[0] == "--test-service") return MainWindow.TestService().GetAwaiter().GetResult();
         if (args.Length == 1 && args[0] is "--self-test" or "--measure-window" or "--palette") return OpenPalette(args[0]);
         if (args.Length == 1 && args[0] == "--test-performance") return TrayHost.Run(true);

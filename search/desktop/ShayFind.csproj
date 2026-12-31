@@ -12,6 +12,9 @@
     <PlatformTarget>x64</PlatformTarget>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(ShayFindNative)' == 'true'">
+    <DefineConstants>$(DefineConstants);SHAYFIND_NATIVE</DefineConstants>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(TargetFramework)' == 'net48'">
     <LangVersion>latest</LangVersion>
     <ApplicationManifest>net48.manifest</ApplicationManifest>

@@ -37,6 +37,18 @@ internal sealed class SearchClient : ISearchClient, IDisposable
 
     internal static Process StartWorker(string? packAction = null)
     {
+#if SHAYFIND_NATIVE
+        if (packAction != null && Program.TextOnly)
+            throw new IOException("The text preview does not support optional model downloads.");
+        if (packAction is not (null or "list" or "photos" or "recordings" or "languages" or "assistant"))
+            throw new IOException("Unknown model request.");
+        var app = AppContext.BaseDirectory;
+        return Launch(new ProcessStartInfo(Path.Combine(app, "ShayFindService.exe"))
+        {
+            WorkingDirectory = app,
+            Arguments = packAction == null ? "" : "--install-packs " + packAction
+        });
+#else
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root != null && !File.Exists(Path.Combine(root.FullName, "search", "server.py")))
             root = root.Parent;
@@ -47,7 +59,6 @@ internal sealed class SearchClient : ISearchClient, IDisposable
             python = Path.Combine(root.FullName, ".search-env", "Scripts", "pythonw.exe");
         if (!File.Exists(python))
             throw new IOException("Set up the ShayFind Python environment before starting the app.");
-        var utf8 = new UTF8Encoding(false);
         var start = new ProcessStartInfo(python)
         {
 #if NETFRAMEWORK
@@ -58,24 +69,31 @@ internal sealed class SearchClient : ISearchClient, IDisposable
                 packAction == null ? "server.py" : "install_packs.py") },
 #endif
             WorkingDirectory = root.FullName,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-#if !NETFRAMEWORK
-            StandardInputEncoding = utf8,
-#endif
-            StandardOutputEncoding = utf8,
-            StandardErrorEncoding = utf8,
         };
 #if NETFRAMEWORK
         if (packAction != null) start.Arguments += " " + packAction;
 #else
         if (packAction != null) start.ArgumentList.Add(packAction);
 #endif
+        return Launch(start);
+#endif
+    }
+
+    private static Process Launch(ProcessStartInfo start)
+    {
+        var utf8 = new UTF8Encoding(false);
+        start.UseShellExecute = false;
+        start.CreateNoWindow = true;
+        start.RedirectStandardInput = true;
+        start.RedirectStandardOutput = true;
+        start.RedirectStandardError = true;
+#if !NETFRAMEWORK
+        start.StandardInputEncoding = utf8;
+#endif
+        start.StandardOutputEncoding = utf8;
+        start.StandardErrorEncoding = utf8;
         var worker = Process.Start(start) ?? throw new IOException("Could not start the search service.");
-        // Drain but never retain Python diagnostic output, which can contain paths.
+        // Diagnostics can contain paths. Drain the pipe without retaining them.
         worker.BeginErrorReadLine();
         return worker;
     }

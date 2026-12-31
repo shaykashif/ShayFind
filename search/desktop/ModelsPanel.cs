@@ -24,16 +24,19 @@ public partial class MainWindow
         };
 
         internal string Id => pack.Id;
-        internal bool Installed => pack.Installed;
+        internal bool Supported => Id != "languages" || SupportsMultilingual;
+        internal bool Installed => Supported && pack.Installed;
         public string Name => description.Name;
         public string Glyph => description.Glyph;
-        public string Purpose => description.Purpose;
-        public string Size => FormatBytes(pack.Bytes);
+        public string Purpose => Supported ? description.Purpose : EnglishOnly;
+        public string Size => Supported ? FormatBytes(pack.Bytes) : "";
         public Visibility InstalledVisible => ShowIf(Installed);
         public Visibility ActionVisible => ShowIf(!Installed);
         public bool Highlight { get; set; }
-        public bool Enabled { get; set; } = true;
-        public string ActionLabel { get; set; } = "Download";
+        private bool enabled = true;
+        public bool Enabled { get => Supported && enabled; set => enabled = value; }
+        private string action = "Download";
+        public string ActionLabel { get => Supported ? action : "Unavailable"; set => action = value; }
         public string AccessibleAction => $"{ActionLabel} {Name}";
         public double Percent { get; set; }
         public Visibility ProgressVisible { get; set; } = Visibility.Collapsed;
@@ -62,10 +65,12 @@ public partial class MainWindow
 
     private void UpdatePackControls(Reply reply)
     {
+        if (Program.TextOnly) return;
         PhotoExample.Visibility = ShowIf(reply.Photos);
         PhotoAction.Content = reply.Photos ? "Find similar images" : "Get photo search";
         PhotoButton.ToolTip = reply.Photos ? "Find similar photos or clips" : "Get photo search in Models";
         AutomationProperties.SetName(PhotoButton, (string)PhotoButton.ToolTip);
+        if (!SupportsMultilingual) return;
         Multilingual.Content = reply.Languages ? "Multilingual" : "Multilingual  ↓";
         Multilingual.ToolTip = reply.Languages ? "Search across languages" : "Get the Languages model in Models";
     }
@@ -87,7 +92,7 @@ public partial class MainWindow
 
     private void OpenNotice(object sender, RoutedEventArgs e)
     {
-        var name = sender == LicensesLink ? "THIRD-PARTY-NOTICES.txt" : "OPTIONAL-MODELS.txt";
+        var name = sender == TermsLink && !Program.TextOnly ? "OPTIONAL-MODELS.txt" : "THIRD-PARTY-NOTICES.txt";
         var path = Path.Combine(AppContext.BaseDirectory, name);
         try
         {
@@ -102,6 +107,7 @@ public partial class MainWindow
 
     private async void OpenModels(string? target)
     {
+        if (Program.TextOnly) return;
         requestedModel = target;
         returnToFolders = ShowingFolders;
         Navigate(ModelPanel);
@@ -136,7 +142,7 @@ public partial class MainWindow
             throw new IOException("Could not read the complete list of models.");
         modelRows = packs.Select(p => new ModelRow(p)).ToArray();
         ModelList.ItemsSource = modelRows;
-        ModelCount.Text = $"{modelRows.Count(row => row.Installed)} of {modelRows.Length} installed";
+        ModelCount.Text = $"{modelRows.Count(row => row.Installed)} of {modelRows.Count(row => row.Supported)} installed";
         ModelNotice.Visibility = Visibility.Collapsed;
         HighlightModel();
     }
@@ -166,7 +172,7 @@ public partial class MainWindow
     private void PackAction(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { DataContext: ModelRow row, IsEnabled: true }
-            || row.Installed || !modelRows.Contains(row) || listingPacks || closed) return;
+            || !row.Enabled || row.Installed || !modelRows.Contains(row) || listingPacks || closed) return;
         if (installation != null)
         {
             if (row.ActionLabel != "Cancel") return;

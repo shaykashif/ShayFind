@@ -2,7 +2,6 @@
 from pathlib import Path
 import hashlib
 import io
-import json
 import os
 import platform
 import re
@@ -14,6 +13,8 @@ import tempfile
 import zipfile
 
 HERE = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(HERE))
+import notices
 SOURCE = HERE.parent
 ARCHIVE = SOURCE.parent / "runs/ShayFind-Core-macOS-Linux.tar.gz"
 BETA = "3b475f70a3d17b6392630530621ba5643e3dcc51596b533f17cb61f14b1abe68"
@@ -55,28 +56,6 @@ def runtime(app, resources, package, library):
         write(app / (library + SUFFIX), wheel.read(name))
 
 
-def notices(resources):
-    host = re.search(r"host: (.*)", subprocess.check_output(["rustc", "-vV"], text=True)).group(1)
-    index = set()
-    for project in [HERE, HERE / "desktop"]:
-        meta = json.loads(subprocess.check_output(
-            ["cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", host], cwd=project))
-        for item in meta["packages"]:
-            if not item["source"]:
-                continue
-            key = item["name"] + "-" + item["version"]
-            index.add(f"{key}   {item['license'] or 'See upstream terms'}   https://crates.io/crates/{item['name']}/{item['version']}")
-            root = Path(item["manifest_path"]).parent
-            for p in [root, root / "vendor", root / "vendor/aom"]:
-                if not p.is_dir():
-                    continue
-                for file in p.iterdir():
-                    if file.is_file() and not file.is_symlink() and file.name.upper().startswith(
-                            ("LICENSE", "LICENCE", "COPYING", "NOTICE", "PATENTS")):
-                        write(resources / "licenses/rust" / key / file.relative_to(root), file.read_bytes())
-    write(resources / "licenses/rust/components.txt", ("\n".join(sorted(index)) + "\n").encode())
-
-
 def x11(app):
     # Use only authenticated packages from the build host's Ubuntu archive.
     # Extract the two runtime libraries with their distribution notices.
@@ -101,13 +80,12 @@ def stage(destination, target):
     for binary in ("ShayFind", "ShayFindService"):
         shutil.copy2(target / "release" / binary, app)
     with verified_beta() as beta:
-        for name in ("LICENSE", "licenses/Apache-2.0.txt", "licenses/SQLCipher.txt", "licenses/OpenSSL.txt",
-                     "THIRD-PARTY-NOTICES.txt", "OPTIONAL-MODELS.txt", "models/search/mini/model_quantized.onnx",
-                     "models/search/mini/tokenizer.json"):
+        for name in ("LICENSE", "licenses/Apache-2.0.txt", "licenses/SQLCipher.txt",
+                     "models/search/mini/model_quantized.onnx", "models/search/mini/tokenizer.json"):
             write(resources / name, beta.extractfile("ShayFind/" + name).read())
     for package, lib in [("onnxruntime", "libonnxruntime"), ("pypdfium2", "libpdfium")]:
         runtime(app, resources, package, lib)
-    notices(resources)
+    notices.collect(resources, desktop=True)
     shutil.copy2(HERE / "posix/README.md", resources / "README.md")
     if not MAC:
         x11(app)

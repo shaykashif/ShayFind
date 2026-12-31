@@ -1920,7 +1920,7 @@ dependencies = [
 
 [[package]]
 name = "shayfind-desktop"
-version = "0.1.0"
+version = "0.2.0-rc.1"
 dependencies = [
  "base64",
  "eframe",

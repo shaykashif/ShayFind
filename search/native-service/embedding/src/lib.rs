@@ -6,6 +6,7 @@ use std::sync::Mutex;
 use tokenizers::{PaddingParams, Tokenizer, TruncationParams};
 
 pub const WIDTH: usize = 384;
+pub const BATCH_SIZE: usize = 12;
 
 // ORT permits one environment per process. MiniLM and CLIP can be loaded
 // lazily in either order and use different sessions on the same runtime.
@@ -36,13 +37,23 @@ impl Encoder {
     }
     /// Both paths must refer to trusted, verified assets from the app bundle.
     pub fn new(model_dir: &Path, ort_library: &Path) -> Result<Self> {
+        Self::configured(model_dir, ort_library, 5, false)
+    }
+
+    /// The index worker exits after a scan, so its scratch buffers can be
+    /// reused across files without retaining them in the query service.
+    pub fn for_index(model_dir: &Path, ort_library: &Path, threads: usize) -> Result<Self> {
+        Self::configured(model_dir, ort_library, threads, true)
+    }
+
+    fn configured(model_dir: &Path, ort_library: &Path, threads: usize, arena: bool) -> Result<Self> {
         let env = environment(ort_library)?;
         let session = Session::builder(&env)?
-            .with_execution_providers([ep::CPU::default().with_arena_allocator(false).build()])
+            .with_execution_providers([ep::CPU::default().with_arena_allocator(arena).build()])
             .map_err(ort::Error::<()>::from)?
             .with_inter_threads(1)
             .map_err(ort::Error::<()>::from)?
-            .with_intra_threads(5)
+            .with_intra_threads(threads)
             .map_err(ort::Error::<()>::from)?
             .with_config_entry("session.intra_op.allow_spinning", "0")
             .map_err(ort::Error::<()>::from)?
@@ -70,7 +81,7 @@ impl Encoder {
     /// batch composition, so do not combine passages across file boundaries.
     pub fn embed(&mut self, texts: &[String]) -> Result<Vec<Vec<f32>>> {
         let mut result = Vec::with_capacity(texts.len());
-        for inputs in texts.chunks(12) {
+        for inputs in texts.chunks(BATCH_SIZE) {
             let batch = self
                 .tokenizer
                 .encode_batch(inputs.iter().map(String::as_str).collect(), true)
